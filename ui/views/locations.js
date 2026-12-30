@@ -7,5 +7,6 @@ export const rootText = (root) => el('span', { class: 'grow' }, root.display, el
 
 export function rootStatus(root) {
   if (!root.enabled) return badge('', t('state.disabled'));
+  if (root.excluded) return badge('warning', t('state.excluded'));
   return root.available ? badge('success', t('state.available')) : badge('error', t('state.missing'));
 }

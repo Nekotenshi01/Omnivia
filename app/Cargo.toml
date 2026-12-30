@@ -11,6 +11,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 omnivia-core = { path = "../crates/core" }
+omnivia-indexer = { path = "../crates/indexer" }
 omnivia-store = { path = "../crates/store" }
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = ["custom-protocol"] }

@@ -9,7 +9,10 @@ permissions:
   contents: read
 
 jobs:
+  # Les essais Windows sont faits à la main par le propriétaire ; ce travail ne
+  # se lance que sur demande (onglet Actions, « Run workflow »).
   windows:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -59,8 +62,8 @@ jobs:
           cargo audit
           if ($LASTEXITCODE -ne 0) { Write-Output "::error title=cargo audit::avis de sécurité à examiner"; exit 1 }
 
-  # La vraie application, pilotée de bout en bout (navigation et persistance).
-  bout-en-bout:
+  # Analyse, tests et vraie application pilotée de bout en bout, sous Linux.
+  linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -69,6 +72,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev webkit2gtk-driver xvfb
+      - name: Format, analyse et tests
+        run: |
+          rustup component add rustfmt clippy
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --locked -p omnivia-core -p omnivia-store -p omnivia-indexer
+      - name: Vulnérabilités des dépendances
+        run: cargo install cargo-audit --locked && cargo audit
       - name: Construction
         run: cargo build --locked -p omnivia && cargo install tauri-driver --locked
       - name: Essai

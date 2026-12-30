@@ -15,7 +15,10 @@ const $ = (id) => document.getElementById(id);
 const invoke = (command, args) => window.__TAURI__.core.invoke(command, args);
 
 let state = null;
+let index = null;
 let current = home;
+
+const context = () => ({ state, index, navigate, invoke, actions });
 
 // --- Navigation -------------------------------------------------------------
 
@@ -49,7 +52,7 @@ function render() {
   if (inSettings) {
     fillSettings(state, actions);
   } else {
-    $('view').replaceChildren(...current.render({ state, navigate }));
+    $('view').replaceChildren(...current.render(context()));
   }
   // Le design system repositionne ses rectangles glissants au redimensionnement.
   window.dispatchEvent(new Event('resize'));
@@ -81,6 +84,15 @@ const actions = {
       render();
       return false;
     }
+  },
+  /** Lance ou interrompt l’analyse. */
+  async analysis(command) {
+    try {
+      await invoke(command);
+    } catch (code) {
+      showError(String(code));
+    }
+    await refreshIndex();
   },
   confirmRemoval(root) {
     $('confirm-title').textContent = t('confirm.rootTitle');
@@ -133,6 +145,23 @@ function bindSettings({ motion }) {
   });
 }
 
+// --- Suivi de l’analyse --------------------------------------------------------
+
+let timer = null;
+
+/** Interroge le moteur ; plus souvent pendant qu’il travaille. */
+async function refreshIndex() {
+  clearTimeout(timer);
+  try {
+    index = await invoke('get_index');
+    if (state) current.update?.(context());
+  } catch (code) {
+    index = null;
+  }
+  const busy = ['scanning', 'analyzing'].includes(index?.status.phase);
+  timer = setTimeout(refreshIndex, busy ? 500 : 1500);
+}
+
 // --- Démarrage ----------------------------------------------------------------
 
 const controls = buildSettings($('settings'), actions);
@@ -144,6 +173,7 @@ async function load() {
     state = await invoke('get_state');
     applySettings(state.settings);
     render();
+    await refreshIndex();
     // Repère pour les essais de bout en bout.
     document.body.dataset.ready = 'true';
   } catch (code) {

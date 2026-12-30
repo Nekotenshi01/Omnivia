@@ -25,7 +25,9 @@ pub enum Overlap {
     Contains,
 }
 
-fn is_within(child: &str, parent: &str) -> bool {
+/// `child` est strictement à l’intérieur de `parent` (clés de [`path_key`]).
+#[must_use]
+pub fn is_within(child: &str, parent: &str) -> bool {
     child
         .strip_prefix(parent)
         .is_some_and(|rest| parent.ends_with(['\\', '/']) || rest.starts_with(['\\', '/']))

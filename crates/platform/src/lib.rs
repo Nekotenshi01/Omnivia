@@ -4,6 +4,7 @@
 #![cfg(windows)]
 
 pub mod audio;
+pub mod fsinfo;
 pub mod print;
 pub mod recycle;
 pub mod share;
