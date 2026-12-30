@@ -26,6 +26,15 @@ pub enum Language {
     En,
 }
 
+/// Laquelle de la date du fichier ou de celle du nom l’emporte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum DatePriority {
+    #[default]
+    Embedded,
+    Filename,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -35,6 +44,9 @@ pub struct Settings {
     pub accent_hue: u16,
     pub reduced_motion: bool,
     pub language: Language,
+    /// Reconnaître une date écrite dans le nom des fichiers.
+    pub date_from_name: bool,
+    pub date_priority: DatePriority,
 }
 
 pub const DEFAULT_ACCENT_HUE: u16 = 268;
@@ -47,6 +59,8 @@ impl Default for Settings {
             accent_hue: DEFAULT_ACCENT_HUE,
             reduced_motion: false,
             language: Language::default(),
+            date_from_name: true,
+            date_priority: DatePriority::default(),
         }
     }
 }

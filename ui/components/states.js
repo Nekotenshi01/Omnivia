@@ -22,6 +22,13 @@ export const unavailable = (iconName, message, ...actions) => el(
   ...actions,
 );
 
+export const banner = (kind, message) => el(
+  'div',
+  { class: `alert is-${kind}`, role: 'status' },
+  icon(kind === 'success' ? 'check' : 'alert'),
+  el('span', { class: 'grow' }, message),
+);
+
 export const errorBanner = (message, retry) => el(
   'div',
   { class: 'alert is-error', role: 'alert' },

@@ -17,11 +17,16 @@ const MAX_TEXT: usize = 500;
 
 pub fn read(path: &Path, media: Media) -> Metadata {
     // Un fichier piégé ne doit pas arrêter l’analyse.
-    catch_unwind(AssertUnwindSafe(|| match media {
+    let mut metadata = catch_unwind(AssertUnwindSafe(|| match media {
         Media::Image => image(path),
-        Media::Audio | Media::Video => audio_video(path, media),
+        Media::Audio | Media::Video => audio_video(path),
     }))
-    .unwrap_or_default()
+    .unwrap_or_default();
+    // La date suit les mêmes règles que la fiche du média (EXIF, XMP, IPTC, étiquettes).
+    if media != Media::Video {
+        metadata.embedded_date = omnivia_media::read(path).ok().and_then(|d| d.fields.date);
+    }
+    metadata
 }
 
 fn text(details: &mut Map<String, Value>, key: &str, value: Option<impl AsRef<str>>) {
@@ -63,16 +68,13 @@ fn image(path: &Path) -> Metadata {
         metadata.orientation = field(exif::Tag::Orientation)
             .and_then(|f| f.value.get_uint(0))
             .and_then(|v| u16::try_from(v).ok());
-        // Forme « AAAA-MM-JJ hh:mm:ss », sans fuseau : heure locale de l’appareil.
-        metadata.embedded_date =
-            ascii(exif::Tag::DateTimeOriginal).or_else(|| ascii(exif::Tag::DateTime));
         text(&mut details, "make", ascii(exif::Tag::Make));
         text(&mut details, "model", ascii(exif::Tag::Model));
     }
     finish(metadata, details)
 }
 
-fn audio_video(path: &Path, media: Media) -> Metadata {
+fn audio_video(path: &Path) -> Metadata {
     let mut metadata = Metadata::default();
     let mut details = Map::new();
     if let Ok(file) = lofty::read_from_path(path) {
@@ -85,9 +87,6 @@ fn audio_video(path: &Path, media: Media) -> Metadata {
             text(&mut details, "genre", tag.genre());
             if let Some(track) = tag.track() {
                 details.insert("track".into(), track.into());
-            }
-            if media == Media::Audio {
-                metadata.embedded_date = tag.date().map(|d| d.to_string());
             }
         }
     }

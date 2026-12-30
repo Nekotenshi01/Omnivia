@@ -1,19 +1,33 @@
 // Essai de bout en bout de la vraie application (Linux, WebDriver), sans dépendance.
 // Lancement : voir README. Les boîtes de dialogue natives ne sont pas pilotables ici.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
 
 const app = resolve(process.argv[2] ?? 'target/debug/omnivia');
 const shots = process.argv[3];
 const root = mkdtempSync(join(tmpdir(), 'omnivia-e2e-'));
-const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: join(root, 'config'), OMNIVIA_DATA_DIR: join(root, 'data') };
-for (const dir of ['config', 'Images', 'Videos', 'Musique']) mkdirSync(join(root, dir));
+const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: join(root, 'config'), OMNIVIA_DATA_DIR: join(root, 'data'), OMNIVIA_TEST_TRASH: join(root, 'corbeille') };
+for (const dir of ['config', 'corbeille', 'Images', 'Videos', 'Musique']) mkdirSync(join(root, dir));
 const media = (path, content) => { mkdirSync(join(root, 'Images', path, '..'), { recursive: true }); writeFileSync(join(root, 'Images', path), content); };
-media('2025/Septembre 2025/a.jpg', 'un');
-media('2025/Août 2025/b.jpg', 'deux');
-media('2025/Août 2025/copie.jpg', 'un');
+// Vraie image PNG d’une couleur unie (l’extension n’a pas d’importance pour le décodage).
+const png = (red) => {
+  const chunk = (kind, data) => {
+    const body = Buffer.concat([Buffer.from(kind), data]);
+    const head = Buffer.alloc(4); head.writeUInt32BE(data.length);
+    const tail = Buffer.alloc(4); tail.writeUInt32BE(crc32(body));
+    return Buffer.concat([head, body, tail]);
+  };
+  const header = Buffer.alloc(13); header.writeUInt32BE(40, 0); header.writeUInt32BE(30, 4); header.set([8, 2, 0, 0, 0], 8);
+  const line = Buffer.concat([Buffer.from([0]), Buffer.alloc(120, Buffer.from([red, 90, 160]))]);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(Buffer.concat(Array(30).fill(line)))), chunk('IEND', Buffer.alloc(0))]);
+};
+const file = (path) => join(root, 'Images', path);
+media('2025/Septembre 2025/a.jpg', png(200));
+media('2025/Août 2025/b.jpg', png(40));
+media('2025/Août 2025/copie.jpg', png(200));
 media('2025/brouillon.gif', 'trois');
 writeFileSync(join(root, 'config', 'user-dirs.dirs'), 'XDG_PICTURES_DIR="$HOME/Images"\nXDG_VIDEOS_DIR="$HOME/Videos"\nXDG_MUSIC_DIR="$HOME/Musique"\n');
 
@@ -49,9 +63,9 @@ const counter2 = (label) => js('return [...document.querySelectorAll("#analysis 
 try {
   await sleep(1000);
   await open();
-  const expected = ['Accueil', 'Images', 'Vidéos', 'Musique', 'Albums et dossiers', 'Favoris', 'Récents', 'Recherche', 'Paramètres'];
+  const expected = ['Accueil', 'Images', 'Vidéos', 'Musique', 'Albums et dossiers', 'Doublons', 'Favoris', 'Récents', 'Recherche', 'Paramètres'];
   const labels = await js('return [...document.querySelectorAll(".nav-item span")].map(n => n.textContent)');
-  check('neuf entrées de navigation', JSON.stringify(labels) === JSON.stringify(expected), labels);
+  check('dix entrées de navigation', JSON.stringify(labels) === JSON.stringify(expected), labels);
   check('trois dossiers du système enregistrés', (await text('#view')).includes('3 actif(s) sur 3'), await text('#view'));
   const counter = (label) => js('return [...document.querySelectorAll("#analysis li")].find(li => li.firstChild.textContent === arguments[0])?.lastChild.textContent ?? ""', label);
   const settled = 'return document.querySelector("#analysis [role=status]")?.textContent.startsWith("À jour")';
@@ -62,7 +76,7 @@ try {
 
   // Albums = dossiers physiques.
   await click('[data-view-id="albums"]');
-  const openFirst = async (name) => { await until(`return !!document.querySelector('[aria-label="Ouvrir l’album ${name}"]')`, `album ${name}`); await click(`[aria-label="Ouvrir l’album ${name}"]`); };
+  const openFirst = async (name) => { await until(`return !!document.querySelector('[data-name="${name}"]')`, `album ${name}`); await click(`[data-name="${name}"]`); };
   await openFirst(join(root, 'Images'));
   await openFirst('2025');
   await until('return (document.querySelector("#album")?.textContent ?? "").includes("Septembre 2025")', 'sous-albums');
@@ -74,23 +88,108 @@ try {
   check('ajout externe visible', (await text('#album')).includes('ajout.png'));
   await shot('albums-2025');
   await click('[data-view-id="home"]');
-  const ids = ['home', 'images', 'videos', 'music', 'albums', 'favorites', 'recent', 'search', 'settings'];
+  const ids = ['home', 'images', 'videos', 'music', 'albums', 'duplicates', 'favorites', 'recent', 'search', 'settings'];
   for (const [index, id] of ids.entries()) {
     await click(`[data-view-id="${id}"]`);
     const title = await text('#title');
     const current = await js('return [...document.querySelectorAll(".nav-item[aria-current=page]")].map(n => n.dataset.viewId).join()');
     check(`vue ${id}`, title === expected[index] && current === id, `${title} / ${current}`);
-    if (['images', 'video', 'videos', 'music', 'favorites', 'recent', 'search'].includes(id)) {
+    if (['favorites', 'recent', 'search'].includes(id)) {
       check(`${id} annoncé non disponible`, (await text('#view .badge')).includes('Non disponible'));
     }
-    if (['images', 'settings'].includes(id)) await shot(id);
+    if (id === 'settings') await shot(id);
   }
 
+  const count = (selector) => js('return document.querySelectorAll(arguments[0]).length', selector);
+  const appears = (selector, label) => until(`return !!document.querySelector(${JSON.stringify(selector)})`, label);
+  const says = (selector, part, label) => until(`return (document.querySelector(${JSON.stringify(selector)})?.textContent ?? "").includes(${JSON.stringify(part)})`, label);
+  const type = (selector, value) => js('document.querySelector(arguments[0]).value = arguments[1]', selector, value);
+  const confirm = async (label) => { await appears('#confirm.is-open, #confirm[open], #confirm', label); await click('#confirm-ok'); };
+  const submit = async (selector) => { await js('document.querySelector(arguments[0]).form.requestSubmit()', selector); await sleep(150); };
+
+  // Bibliothèque : un contenu une seule fois, miniatures.
+  await click('[data-view-id="images"]');
+  await appears('#library', 'bibliothèque d’images');
+  check('chaque contenu une seule fois', (await count('#library li')) === 4, await text('#library'));
+  check('deux emplacements annoncés', (await text('#library')).includes('2 emplacements'), await text('#library'));
+  await until('return [...document.querySelectorAll("#library .thumb img")].filter(i => i.naturalWidth > 0).length === 2', 'miniatures chargées');
+  await shot('images');
+
+  // Doublons : rien d’automatique, décisions réversibles.
+  await click('[data-view-id="duplicates"]');
+  await appears('.duplicate', 'groupe de doublons');
+  check('un groupe avec ses deux chemins', (await count('.duplicate li')) === 2, await text('#view'));
+  await shot('doublons');
+  await click('[data-decision="kept"]');
+  await says('#view', 'Aucun doublon', 'conservé');
+  await click('[data-filter="kept"]');
+  await appears('.duplicate', 'liste des conservés');
+  await click('[data-decision="none"]');
+  await click('[data-filter="open"]');
+  await appears('[data-decision="kept"]', 'de nouveau à traiter');
+  check('rien envoyé à la corbeille sans demande', readdirSync(join(root, 'corbeille')).length === 0);
+  await click('.duplicate li .icon-only[aria-label$="copie.jpg"]');
+  check('confirmation avant la corbeille', (await text('#confirm-text')).includes('copie.jpg'), await text('#confirm-text'));
+  await confirm('confirmation');
+  await says('#view', 'Aucun doublon', 'copie supprimée');
+  check('copie à la corbeille, original intact', existsSync(join(root, 'corbeille', 'copie.jpg')) && existsSync(file('2025/Septembre 2025/a.jpg')));
+
+  // Fiche : renommage, date lue dans le nom, saisie puis écriture.
+  await click('[data-view-id="images"]');
+  await appears('[data-name="b.jpg"]', 'image b');
+  await click('[data-name="b.jpg"]');
+  await appears('#new-name', 'fiche');
+  await type('#new-name', 'b.15.01.2010.jpg');
+  await submit('#new-name');
+  await confirm('renommage');
+  await says('#banner', 'renommé', 'fichier renommé');
+  check('renommé sur le disque', existsSync(file('2025/Août 2025/b.15.01.2010.jpg')) && !existsSync(file('2025/Août 2025/b.jpg')));
+  check('date du nom retenue', (await text('#dates li:first-child')).includes('Lue dans le nom') && (await text('#dates li:first-child')).includes('Utilisée'), await text('#dates'));
+  check('date retenue visible sous le champ', (await text('#date-used')).includes('15/01/2010') && (await text('#date-used')).includes('Lue dans le nom'), await text('#date-used'));
+  const before = readFileSync(file('2025/Août 2025/b.15.01.2010.jpg'));
+  await type('#field-title', 'Plage <b>');
+  await click('#save');
+  await says('#banner', 'Enregistré dans Omnivia', 'saisie enregistrée');
+  check('fichier inchangé après saisie', readFileSync(file('2025/Août 2025/b.15.01.2010.jpg')).equals(before));
+  check('distinction base / fichier', (await text('[data-in-file="title"]')).includes('rien'), await text('[data-in-file="title"]'));
+  await click('#write');
+  check('écriture confirmée ancien → nouveau', (await text('#confirm-text')).includes('« rien » devient « Plage <b> »'), await text('#confirm-text'));
+  await confirm('écriture');
+  await says('#banner', 'Fichier modifié', 'fichier écrit');
+  check('titre lu dans le fichier', (await text('[data-in-file="title"]')).includes('Plage <b>'), await text('[data-in-file="title"]'));
+  check('contenu du fichier modifié', readFileSync(file('2025/Août 2025/b.15.01.2010.jpg')).includes('Plage &lt;b&gt;'));
+  check('original sauvegardé', readdirSync(join(root, 'data', 'sauvegardes')).some((name) => readFileSync(join(root, 'data', 'sauvegardes', name)).equals(before)));
+  check('XMP affiché', (await text('#view details[data-group="xmp"]')).includes('dc:title'));
+  check('aucun balisage injecté', (await count('#view b b')) === 0);
+  await shot('fiche');
+  await js('document.querySelector("#field-title").closest("section").scrollIntoView()');
+  await shot('fiche-champs');
+  await js('document.querySelector("#locations").closest("section").scrollIntoView()');
+  await shot('fiche-emplacements');
+
+  // Couverture choisie depuis un album.
+  await click('[data-view-id="albums"]');
+  await appears('[data-name="Août 2025"]', 'album 2025');
+  await click('[data-name="Août 2025"]');
+  await appears('[data-name="b.15.01.2010.jpg"]', 'album Août');
+  await click('[data-name="b.15.01.2010.jpg"]');
+  await appears('#set-cover', 'choix de couverture');
+  await click('#set-cover');
+  await says('#banner', 'Couverture choisie', 'couverture enregistrée');
+  await click('#back');
+  await appears('#auto-cover', 'retour à la couverture automatique');
+  await click('#trail button:nth-child(3)');
+  await until('return !!document.querySelector(`[data-name="Août 2025"] .thumb img`)?.naturalWidth', 'couverture affichée');
+  await shot('albums-couvertures');
+
   // Réglages
+  await click('[data-view-id="settings"]');
   await click('[data-theme-set="light"]');
   await click('[data-style-set="verre"]');
   await click('.swatch[data-hue="215"]');
   await click('#motion');
+  await click('#date-from-name');
+  check('reconnaissance des dates désactivée', (await js('return document.querySelector("#date-from-name").getAttribute("aria-checked")')) === 'false');
   // Exclusions : ajout, doublon, saisie invalide
   const add = async (kind, value) => { await js('const i = document.querySelector(arguments[0]); i.value = arguments[1]; i.form.requestSubmit()', `#add-${kind}`, value); await sleep(300); };
   await add('extension', '.TMP');
@@ -121,6 +220,7 @@ try {
   const restored = await js('const d = document.documentElement.dataset; return [d.theme, d.style, d.motion, document.documentElement.style.getPropertyValue("--accent-hue")].join()');
   check('apparence persistée', restored === 'light,verre,reduced,215', restored);
   await click('[data-view-id="settings"]');
+  check('réglage de date persisté', (await js('return document.querySelector("#date-from-name").getAttribute("aria-checked")')) === 'false');
   check('exclusion persistée', (await text('#exclusions')).includes('tmp'));
   check('désactivation persistée', (await text('#roots li:first-child')).includes('Désactivé'));
   await click('[data-view-id="home"]');

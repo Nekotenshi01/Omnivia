@@ -155,6 +155,7 @@ impl Engine {
             }
         }
         run.report.moved = self.store.reconcile_moves()?;
+        self.store.follow_covers()?;
         for root in walked {
             // L’emplacement a pu disparaître en cours de route (disque retiré).
             if roots.iter().any(|(id, path)| *id == root && path.is_dir()) {
@@ -236,6 +237,10 @@ impl Engine {
             };
             let label = name.to_string_lossy();
             let path = entry.path();
+            // Copies de travail d’Omnivia pendant une écriture.
+            if label.starts_with(".omnivia-") {
+                continue;
+            }
             if info.file_type().is_symlink()
                 || fsinfo::hidden(&label, &info)
                 || run.matcher.excludes_name(&label)
@@ -378,7 +383,7 @@ fn unchanged(file: &Pending) -> std::io::Result<bool> {
         && fsinfo::nanos(info.modified()).unwrap_or(0) == file.modified_at)
 }
 
-fn hash(path: &Path, stop: &AtomicBool) -> std::io::Result<Option<[u8; 32]>> {
+pub(crate) fn hash(path: &Path, stop: &AtomicBool) -> std::io::Result<Option<[u8; 32]>> {
     let mut source = File::open(path)?;
     let mut hasher = blake3::Hasher::new();
     let mut buffer = vec![0; BUFFER];

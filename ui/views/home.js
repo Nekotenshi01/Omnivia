@@ -7,8 +7,8 @@ import { t } from '../i18n.js';
 const MODULES = [
   ['module.settings', true],
   ['module.indexing', true],
-  ['module.images', false],
-  ['module.videos', false],
+  ['module.images', true],
+  ['module.videos', true],
   ['module.music', false],
 ];
 

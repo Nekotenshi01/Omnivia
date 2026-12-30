@@ -77,7 +77,7 @@ jobs:
           rustup component add rustfmt clippy
           cargo fmt --all --check
           cargo clippy --workspace --all-targets --locked -- -D warnings
-          cargo test --locked -p omnivia-core -p omnivia-store -p omnivia-indexer
+          cargo test --locked -p omnivia-core -p omnivia-store -p omnivia-indexer -p omnivia-media
       - name: Vulnérabilités des dépendances
         run: cargo install cargo-audit --locked && cargo audit
       - name: Construction

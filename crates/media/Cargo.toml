@@ -1,0 +1,21 @@
+[package]
+name = "omnivia-media"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+omnivia-core = { path = "../core" }
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
+kamadak-exif = "0.6"
+lofty = "0.26"
+roxmltree = "0.21"
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[target.'cfg(windows)'.dependencies]
+omnivia-platform = { path = "../platform" }
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png"] }

@@ -11,3 +11,11 @@ export function size(bytes) {
 }
 
 export const date = (seconds) => new Date(seconds * 1000).toLocaleDateString(document.documentElement.lang);
+
+/** « AAAA », « AAAA-MM-JJ » ou « AAAA-MM-JJ hh:mm:ss », affiché selon la langue. */
+export function mediaDate(text) {
+  if (!text || text.length < 10) return text ?? '';
+  const [year, month, day] = text.slice(0, 10).split('-').map(Number);
+  const shown = new Date(year, month - 1, day).toLocaleDateString(document.documentElement.lang);
+  return text.length > 10 ? `${shown} ${text.slice(11)}` : shown;
+}
