@@ -56,7 +56,8 @@ la copie renommée d'une image déjà connue ne donnait pas sa date. Les deux so
 
 56 tests réussis, 0 échec. Essai manuel 11 réussi. Essai 6 : la fiche montrait « Dans le fichier :
 rien » sous le champ Date, sans la date lue dans le nom (affichée plus bas). La date utilisée et sa
-source figurent désormais sous le champ ; **essais 6 et 7 à refaire.**
+source figurent désormais sous le champ. Le bloc « Dates » montre bien « Lue dans le nom »,
+« Utilisée » : **essai 6 réussi ; essai 7 à faire.**
 
 ## Tests automatiques sous Windows
 

@@ -14,7 +14,7 @@ Application de bureau Windows 11, niveau Complexe (L). Données personnelles loc
 | Couvertures | Automatique, choisie, suit un dossier renommé | VÉRIFIÉ : cargo test sous Linux |
 | Doublons | Aucune décision automatique, jamais le dernier exemplaire | VÉRIFIÉ : cargo test et smoke.mjs sous Linux (Corbeille simulée) |
 | Windows : essais automatiques | Paquet tester.cmd | VÉRIFIÉ : rapport tester.cmd du propriétaire (Windows 10.0.26300), 56 réussis, 0 échec |
-| Windows : essai manuel | Tableau de docs/ETAPE-04.md | NON VÉRIFIÉ : essai 11 réussi ; 6 et 7 à refaire ; autres essais non confirmés |
+| Windows : essai manuel | Tableau de docs/ETAPE-04.md | NON VÉRIFIÉ : essais 6 et 11 réussis ; 7 à faire ; autres essais non confirmés |
 
 Hors périmètre : visionneuse, lecteur, favoris, recherche, installateur.
 
