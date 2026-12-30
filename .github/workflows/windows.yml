@@ -1,0 +1,47 @@
+name: Windows
+
+on:
+  push:
+    paths-ignore: ["docs/**", "**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prototypes:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Outils Rust
+        run: rustup component add rustfmt clippy
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Analyse
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests sur Windows
+        run: cargo test --workspace --locked -- --nocapture
+      - name: Construction
+        run: cargo build --release --locked -p omnivia-proto
+      - name: Auto-test de l'application
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP "selftest.json"
+          $p = Start-Process target/release/omnivia-proto.exe -ArgumentList "--selftest", $report -PassThru
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); Write-Output "::error title=Auto-test::délai dépassé"; exit 1 }
+          if (-not (Test-Path $report)) { Write-Output "::error title=Auto-test::aucun rapport"; exit 1 }
+          $json = Get-Content $report -Raw
+          Write-Output "::notice title=Auto-test::$json"
+          if (-not ($json | ConvertFrom-Json).window_closed) { Write-Output "::error title=Auto-test::fenêtre non fermée"; exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omnivia-prototype-windows
+          path: target/release/omnivia-proto.exe
+          if-no-files-found: error
+      - name: Vulnérabilités des dépendances
+        shell: pwsh
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit
+          if ($LASTEXITCODE -ne 0) { Write-Output "::error title=cargo audit::avis de sécurité à examiner"; exit 1 }
