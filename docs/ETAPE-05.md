@@ -36,8 +36,8 @@ La rotation ne modifie jamais le fichier.
 | AVI, WMV, MPEG, 3GP, MTS, M2TS | En général non lus | « Ouvrir avec le lecteur par défaut » |
 
 Une vidéo en HEVC (H.265), fréquente sur les téléphones, peut demander l'extension HEVC. Aucun
-convertisseur (FFmpeg) n'est embarqué : décision de l'étape 01. **La lecture vidéo n'a pas été
-vérifiée : l'environnement Linux des essais ne lit pas de vidéo dans ces conditions.**
+convertisseur (FFmpeg) n'est embarqué : décision de l'étape 01. La lecture vidéo ne peut pas être
+essayée sous Linux : elle relève des essais sous Windows ci-dessous.
 
 ## Performances mesurées (Linux, compilation optimisée)
 
@@ -69,6 +69,13 @@ copiez-y aussi un sous-dossier contenant d'autres images.
 ## Tests automatiques
 
 Sous Windows, double-cliquez `tester.cmd` et renvoyez `rapport-tests.txt`.
+
+## Résultat sous Windows
+
+Windows 10.0.26300.10251 : 58 tests réussis, 0 échec, et l'essai de volume réussi (20 000 fichiers :
+inventaire 1,1 s, lecture 9,9 s, diaporama prêt en 72 ms). Le propriétaire a déclaré tous les essais
+validés. Le détail des formats lus sur sa machine n'a pas été relevé : le tableau des formats reste
+indicatif.
 
 ## Adaptations d'interface
 
