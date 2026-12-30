@@ -4,6 +4,7 @@ mod iptc;
 mod jpeg;
 mod png;
 mod read;
+pub mod serve;
 mod thumb;
 mod tiff;
 mod write;
@@ -12,7 +13,7 @@ mod xmp;
 use serde::Serialize;
 
 pub use read::read;
-pub use thumb::thumbnail;
+pub use thumb::{rendition, thumbnail};
 pub use write::{write, Written};
 
 /// Les champs qu’Omnivia sait consulter et modifier. `date` suit la forme de

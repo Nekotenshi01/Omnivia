@@ -57,14 +57,21 @@ fn system(_path: &Path, _size: u32) -> Option<DynamicImage> {
     None
 }
 
-/// Image d’au plus `size` pixels de côté.
-pub fn thumbnail(path: &Path, size: u32) -> Result<Vec<u8>> {
-    let image = catch_unwind(AssertUnwindSafe(|| {
-        decode(path).map_or_else(|| system(path, size), |image| Some(oriented(image, path)))
-    }))
-    .ok()
-    .flatten()
-    .ok_or(Error::Unsupported)?;
+fn load(path: &Path, size: u32, system_first: bool) -> Option<DynamicImage> {
+    let ours = || decode(path).map(|image| oriented(image, path));
+    let theirs = || system(path, size);
+    if system_first {
+        theirs().or_else(ours)
+    } else {
+        ours().or_else(theirs)
+    }
+}
+
+fn encode(path: &Path, size: u32, system_first: bool) -> Result<Vec<u8>> {
+    let image = catch_unwind(AssertUnwindSafe(|| load(path, size, system_first)))
+        .ok()
+        .flatten()
+        .ok_or(Error::Unsupported)?;
     let small = if image.width() > size || image.height() > size {
         image.thumbnail(size, size)
     } else {
@@ -80,4 +87,26 @@ pub fn thumbnail(path: &Path, size: u32) -> Result<Vec<u8>> {
         .write_to(&mut out, image::ImageFormat::Jpeg)
         .map_err(|_| Error::Unsupported)?;
     Ok(out.into_inner())
+}
+
+/// Image d’au plus `size` pixels de côté.
+pub fn thumbnail(path: &Path, size: u32) -> Result<Vec<u8>> {
+    encode(path, size, raw(path))
+}
+
+/// Version affichable d’un format que la WebView ne lit pas (TIFF, HEIC, RAW).
+pub fn rendition(path: &Path) -> Result<Vec<u8>> {
+    encode(path, 4096, raw(path))
+}
+
+/// Un RAW ou un HEIC contient souvent une petite image qu’il ne faut pas prendre
+/// pour la photo : le codec de Windows passe en premier.
+fn raw(path: &Path) -> bool {
+    let extension = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase());
+    matches!(
+        extension.as_deref(),
+        Some("heic" | "heif" | "cr2" | "cr3" | "nef" | "arw" | "dng" | "orf" | "rw2" | "raf")
+    )
 }

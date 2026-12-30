@@ -3,10 +3,11 @@
 Application Windows de gestion de photos, vidéos et musiques. Les albums sont les
 dossiers du disque, et rien n’est déplacé sans action de votre part.
 
-**État : albums, métadonnées et doublons (étape 04).** La visionneuse complète, la lecture des
-vidéos et le lecteur de musique restent à développer.
+**État : visionneuse, lecteur vidéo et diaporama (étape 05).** Le lecteur de musique, les favoris et
+la recherche restent à développer.
 
 - [Analyse et architecture](docs/ARCHITECTURE.md)
+- [Étape 05 : visionneuse, vidéo, diaporama, formats et essais](docs/ETAPE-05.md)
 - [Étape 04 : albums, métadonnées, doublons et essais](docs/ETAPE-04.md)
 - [Étape 03 : analyse, limites et essais](docs/ETAPE-03.md)
 - [Étape 02 : fondations](docs/ETAPE-02.md)
@@ -46,7 +47,7 @@ cargo build -p omnivia && dbus-run-session -- xvfb-run -a node tests/e2e/smoke.m
 | blake3 | 1 | Empreintes | CC0 ou Apache-2.0 |
 | notify | 9 | Surveillance | CC0-1.0 |
 | lofty, kamadak-exif, imagesize | 0.26, 0.6, 0.15 | Métadonnées | MIT ou Apache-2.0, BSD-2-Clause, MIT |
-| image | 0.25 | Miniatures | MIT ou Apache-2.0 |
+| image | 0.25 | Miniatures et conversion d’affichage | MIT ou Apache-2.0 |
 | roxmltree | 0.21 | Lecture XMP | MIT ou Apache-2.0 |
 | Police Inter (embarquée) | 6.0.2 | Typographie | OFL-1.1 |
 

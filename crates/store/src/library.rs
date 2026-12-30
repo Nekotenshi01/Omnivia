@@ -79,6 +79,8 @@ pub struct Detail {
     pub duration_ms: Option<i64>,
     /// Faux tant que le contenu n’a pas été lu : ni doublons ni saisie.
     pub analyzed: bool,
+    /// Album physique du fichier affiché.
+    pub folder: i64,
     pub annotation: Annotation,
     pub dates: Dates,
     /// Tous les emplacements du même contenu, celui affiché compris.
@@ -125,13 +127,14 @@ pub(crate) type Folders = HashMap<i64, (Option<i64>, String, i64)>;
 
 /// La date lue dans un nom vaut pour toutes les copies du même contenu : celle
 /// du fichier `f` d’abord, sinon celle d’une autre copie.
-const NAME_DATE: &str = "COALESCE(f.filename_date, (SELECT MIN(s.filename_date) FROM files s
+pub(crate) const NAME_DATE: &str =
+    "COALESCE(f.filename_date, (SELECT MIN(s.filename_date) FROM files s
      WHERE s.content_id = f.content_id AND s.state <> 'missing'))";
 
 const LOCAL: &str = "'%Y-%m-%d %H:%M:%S'";
 
 /// Expression SQL de la date retenue et de sa source, pour la ligne `f`, `c`, `a`.
-fn date_columns(settings: &Settings, filename: &str) -> (String, String) {
+pub(crate) fn date_columns(settings: &Settings, filename: &str) -> (String, String) {
     let modified =
         format!("strftime({LOCAL}, f.modified_at / 1000000000, 'unixepoch', 'localtime')");
     let filename = if settings.date_from_name {
@@ -323,6 +326,7 @@ impl Store {
                     height: r.get(2)?,
                     duration_ms: r.get(3)?,
                     analyzed: record.hash.is_some(),
+                    folder: record.folder,
                     dates: Dates {
                         user: annotation.date.clone(),
                         embedded: r.get(9)?,

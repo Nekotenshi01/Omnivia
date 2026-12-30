@@ -1,0 +1,183 @@
+// Visionneuse d’images et lecteur vidéo, sur la liste d’où l’on vient.
+import { el, icon } from '../components/dom.js';
+import { mediaDate, size } from '../components/format.js';
+import { clock, control, isFullscreen, keepFullscreen, setFullscreen } from '../components/player.js';
+import { t } from '../i18n.js';
+
+const SAVE_EVERY_MS = 5000;
+let volume = 1;
+let showInfo = true;
+
+/** Image ajustée à la scène, puis zoom, déplacement et rotation d’affichage. */
+function imageStage(context, item) {
+  const view = { zoom: 1, turn: 0, x: 0, y: 0 };
+  const image = el('img', { alt: item.name, src: context.source(item.id, item.modified), draggable: false });
+  const stage = el('div', { class: 'stage', id: 'stage' }, image);
+  const level = el('span', { class: 'meta', id: 'zoom-level' }, t('viewer.fit'));
+  const apply = () => {
+    // Une image tournée d’un quart doit encore tenir dans la scène.
+    const sideways = view.turn % 180 !== 0;
+    const fit = sideways && image.offsetWidth ? Math.min(1, stage.clientHeight / image.offsetWidth, stage.clientWidth / image.offsetHeight) : 1;
+    image.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom * fit}) rotate(${view.turn}deg)`;
+    level.textContent = view.zoom === 1 ? t('viewer.fit') : `${Math.round(view.zoom * 100)} %`;
+    stage.classList.toggle('is-zoomed', view.zoom > 1);
+  };
+  const zoom = (factor) => {
+    view.zoom = Math.min(8, Math.max(0.25, Math.abs(view.zoom * factor - 1) < 0.01 ? 1 : view.zoom * factor));
+    if (view.zoom <= 1) { view.x = 0; view.y = 0; }
+    apply();
+  };
+  const rotate = () => { view.turn = (view.turn + 90) % 360; apply(); };
+  stage.addEventListener('wheel', (event) => { event.preventDefault(); zoom(event.deltaY < 0 ? 1.25 : 0.8); }, { passive: false });
+  stage.addEventListener('pointerdown', (event) => {
+    if (view.zoom <= 1) return;
+    stage.setPointerCapture(event.pointerId);
+    const from = { x: event.clientX - view.x, y: event.clientY - view.y };
+    const move = (e) => { view.x = e.clientX - from.x; view.y = e.clientY - from.y; apply(); };
+    stage.addEventListener('pointermove', move);
+    stage.addEventListener('pointerup', () => stage.removeEventListener('pointermove', move), { once: true });
+  });
+  image.addEventListener('error', () => stage.replaceChildren(el('p', { class: 'meta', id: 'unreadable' }, t('viewer.imageUnreadable'))), { once: true });
+  return {
+    stage,
+    controls: [
+      control('zoom-out', 'minus', t('viewer.zoomOut'), () => zoom(0.8)),
+      level,
+      control('zoom-in', 'plus', t('viewer.zoomIn'), () => zoom(1.25)),
+      control('rotate', 'rotate', t('viewer.rotate'), rotate),
+    ],
+    keys: { '+': () => zoom(1.25), '-': () => zoom(0.8), r: rotate },
+  };
+}
+
+/** Lecteur : reprise à la dernière position, format illisible confié à Windows. */
+function videoStage(context, item) {
+  const video = el('video', { src: context.source(item.id, item.modified), preload: 'metadata', id: 'video' });
+  const stage = el('div', { class: 'stage', id: 'stage' }, video);
+  const progress = el('input', { type: 'range', id: 'progress', min: '0', max: '1000', value: '0', 'aria-label': t('viewer.progress') });
+  const time = el('span', { class: 'meta grow', id: 'time' }, '0:00');
+  const level = el('input', { type: 'range', class: 'volume', min: '0', max: '1', step: '0.05', value: String(volume), 'aria-label': t('viewer.volume') });
+  let saved = 0;
+  let failed = false;
+  const save = () => {
+    if (failed || !video.duration) return;
+    saved = Date.now();
+    context.invoke('set_position', { id: item.id, position: Math.round(video.currentTime * 1000), duration: Math.round(video.duration * 1000) }).catch(() => {});
+  };
+  const show = () => {
+    time.textContent = `${clock(video.currentTime)} / ${clock(video.duration)}`;
+    progress.value = video.duration ? String(Math.round((video.currentTime / video.duration) * 1000)) : '0';
+  };
+  const play = () => video.play()?.catch(() => {});
+  const toggle = () => (video.paused ? play() : video.pause());
+  const stop = () => { video.pause(); video.currentTime = 0; save(); };
+  const jump = (seconds) => { video.currentTime = Math.min(video.duration || 0, Math.max(0, video.currentTime + seconds)); };
+  video.volume = volume;
+  video.addEventListener('loadedmetadata', async () => {
+    show();
+    try {
+      const position = await context.invoke('get_position', { id: item.id });
+      if (position) video.currentTime = position / 1000;
+    } catch (code) {
+      // Sans position connue, on part du début.
+    }
+  }, { once: true });
+  video.addEventListener('timeupdate', () => { show(); if (Date.now() - saved > SAVE_EVERY_MS) save(); });
+  video.addEventListener('pause', save);
+  video.addEventListener('click', toggle);
+  video.addEventListener('error', () => {
+    failed = true;
+    stage.replaceChildren(el('div', { class: 'state', id: 'unreadable' },
+      el('p', {}, t('viewer.videoUnreadable')),
+      el('button', { type: 'button', class: 'btn primary', id: 'open-external', onclick: () => context.actions.call('open_external', { id: item.id }) }, t('viewer.openExternal'))));
+  }, { once: true });
+  progress.addEventListener('input', () => { if (video.duration) video.currentTime = (Number(progress.value) / 1000) * video.duration; });
+  level.addEventListener('input', () => { volume = Number(level.value); video.volume = volume; });
+  const skip = (id, seconds) => el('button', { type: 'button', class: 'btn', id, onclick: () => jump(seconds) }, `${seconds > 0 ? '+' : '−'}${Math.abs(seconds)} s`);
+  return {
+    stage,
+    above: [progress],
+    controls: [
+      control('play', 'play', t('viewer.play'), play),
+      control('pause', 'pause', t('viewer.pause'), () => video.pause()),
+      control('stop', 'stop', t('viewer.stop'), stop),
+      skip('back-10', -10),
+      skip('forward-10', 10),
+      time,
+      icon('volume'),
+      level,
+    ],
+    keys: { ' ': toggle, j: () => jump(-10), l: () => jump(10) },
+    // Une vidéo détachée de la page continuerait à jouer.
+    leave: () => { save(); video.pause(); video.removeAttribute('src'); video.load(); },
+  };
+}
+
+async function fillInfo(context, item, panel, albumButton, facts) {
+  let info;
+  try {
+    info = await context.invoke('get_media', { id: item.id });
+  } catch (code) {
+    return;
+  }
+  const { detail } = info;
+  const current = detail.locations.find((l) => l.id === item.id) ?? detail.locations[0];
+  const folderPath = current.path.slice(0, Math.max(current.path.lastIndexOf('\\'), current.path.lastIndexOf('/')));
+  const name = folderPath.split(/[\\/]/).pop() || folderPath;
+  albumButton.textContent = t('viewer.album', { name });
+  albumButton.disabled = false;
+  albumButton.onclick = () => context.openAlbum(detail.folder);
+  const lines = [
+    `${t('field.date')} : ${mediaDate(detail.dates.used)} (${t(`source.${detail.dates.source}`)})`,
+    [detail.width && `${detail.width} × ${detail.height}`, detail.duration_ms && clock(detail.duration_ms / 1000), size(detail.size)].filter(Boolean).join(' · '),
+    current.path,
+  ];
+  facts.replaceChildren(...lines.map((line) => el('p', { class: 'meta' }, line)));
+  panel.dataset.loaded = 'true';
+}
+
+export default {
+  render: (context) => {
+    const { list, index } = context.viewer;
+    const item = list[index];
+    const body = item.media === 'video' ? videoStage(context, item) : imageStage(context, item);
+    const go = (step) => context.showItem((index + step + list.length) % list.length);
+    const albumButton = el('button', { type: 'button', class: 'btn', id: 'open-album', disabled: true }, t('viewer.albumPending'));
+    const facts = el('div', {});
+    const panel = el('aside', { class: 'card', id: 'info', hidden: !showInfo },
+      el('h3', {}, t('media.information')), facts,
+      el('button', { type: 'button', class: 'btn', id: 'open-sheet', onclick: () => context.openMedia(item.id, context.viewer.album) }, t('viewer.sheet')));
+    const toggleInfo = () => { showInfo = !showInfo; panel.hidden = !showInfo; };
+    const bar = el('div', { class: 'player-bar' },
+      ...(body.above ?? []),
+      el('div', { class: 'player-row' },
+        control('previous', 'prev', t('viewer.previous'), () => go(-1)),
+        ...body.controls,
+        control('toggle-info', 'info', t('media.information'), toggleInfo),
+        control('fullscreen', 'full', t('viewer.fullscreen'), () => setFullscreen(context.invoke, frame, !isFullscreen())),
+        control('next', 'next', t('viewer.next'), () => go(1))));
+    const frame = el('div', { class: 'player-frame' }, body.stage, bar);
+    context.onLeave(() => body.leave?.());
+    keepFullscreen(frame);
+    context.onKey((key) => {
+      const actions = {
+        ArrowLeft: () => go(-1),
+        ArrowRight: () => go(1),
+        f: () => setFullscreen(context.invoke, frame, !isFullscreen()),
+        i: toggleInfo,
+        Escape: () => (isFullscreen() ? setFullscreen(context.invoke, frame, false) : context.closeViewer()),
+        ...body.keys,
+      };
+      actions[key]?.();
+      return key in actions;
+    });
+    fillInfo(context, item, panel, albumButton, facts);
+    return [el('section', { class: 'card', id: 'viewer' },
+      el('div', { class: 'player-row' },
+        el('button', { type: 'button', class: 'btn', id: 'back', onclick: context.closeViewer }, t('action.back')),
+        el('b', { class: 'grow', id: 'viewer-name' }, `${item.name} · ${t('viewer.position', { index: index + 1, total: list.length })}`),
+        albumButton),
+      el('div', { class: 'viewer-split' }, frame, panel),
+      item.media === 'video' ? null : el('p', { class: 'meta' }, t('viewer.help')))];
+  },
+};

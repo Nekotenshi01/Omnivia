@@ -532,4 +532,12 @@ fn volume_de_fichiers() {
     time("liste des albums", &|| {
         lab.store().album(None, 0, 0).expect("albums");
     });
+    time("diaporama de tout l’emplacement", &|| {
+        let store = lab.store();
+        let root = store.album(None, 0, 0).expect("albums").folders[0].id;
+        let slides = store
+            .slides(root, true, omnivia_store::Order::Name)
+            .expect("diaporama");
+        assert_eq!(slides.len(), count);
+    });
 }

@@ -138,6 +138,8 @@ try {
   await click('[data-view-id="images"]');
   await appears('[data-name="b.jpg"]', 'image b');
   await click('[data-name="b.jpg"]');
+  await appears('#viewer', 'visionneuse');
+  await click('#open-sheet');
   await appears('#new-name', 'fiche');
   await type('#new-name', 'b.15.01.2010.jpg');
   await submit('#new-name');
@@ -173,6 +175,8 @@ try {
   await click('[data-name="Août 2025"]');
   await appears('[data-name="b.15.01.2010.jpg"]', 'album Août');
   await click('[data-name="b.15.01.2010.jpg"]');
+  await appears('#viewer', 'visionneuse depuis l’album');
+  await click('#open-sheet');
   await appears('#set-cover', 'choix de couverture');
   await click('#set-cover');
   await says('#banner', 'Couverture choisie', 'couverture enregistrée');
@@ -233,6 +237,106 @@ try {
   check('anglais appliqué', (await text('#title')) === 'Settings', await text('#title'));
   await click('[data-lang-set="fr"]');
   await click('#roots li:nth-child(2) .switch');
+  await sleep(300);
+
+  // --- Visionneuse, lecteur et diaporama ---
+  await click('#roots li:first-child .switch');
+  await js('window.errors = []');
+  // TIFF d’un pixel, non compressé : la WebView ne le lit pas, il est converti.
+  const tiff = () => {
+    const tags = [[256, 3, 1], [257, 3, 1], [258, 3, 8], [259, 3, 1], [262, 3, 1], [273, 4, 122], [277, 3, 1], [278, 3, 1], [279, 4, 1]];
+    const out = Buffer.alloc(123);
+    out.write('II'); out.writeUInt16LE(42, 2); out.writeUInt32LE(8, 4); out.writeUInt16LE(tags.length, 8);
+    tags.forEach(([tag, type, value], i) => {
+      const at = 10 + i * 12;
+      out.writeUInt16LE(tag, at); out.writeUInt16LE(type, at + 2); out.writeUInt32LE(1, at + 4); out.writeUInt32LE(value, at + 8);
+    });
+    out[122] = 128;
+    return out;
+  };
+  media('2025/Septembre 2025/dessin.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><script>parent.hacked=1</script><rect width="40" height="30" fill="#864"/></svg>');
+  media('2025/Septembre 2025/scan.tiff', tiff());
+  media('2025/film.mp4', 'pas une vraie vidéo');
+  const key = async (name) => { await js('document.body.dispatchEvent(new KeyboardEvent("keydown", { key: arguments[0], bubbles: true }))', name); await sleep(200); };
+  const shownImage = 'return document.querySelector("#stage img")?.naturalWidth > 0';
+
+  await click('[data-view-id="albums"]');
+  await appears(`[data-name="${join(root, 'Images')}"], #trail`, 'albums');
+  await js('document.querySelector("#trail button")?.click()');
+  await openFirst(join(root, 'Images'));
+  await openFirst('2025');
+  await openFirst('Septembre 2025');
+  await appears('[data-name="scan.tiff"]', 'nouveaux fichiers');
+  await click('[data-name="a.jpg"]');
+  await appears('#viewer', 'visionneuse');
+  await until(shownImage, 'image affichée');
+  check('position dans l’album', (await text('#viewer-name')).includes('a.jpg · 1 sur 3'), await text('#viewer-name'));
+  await click('#zoom-in');
+  check('zoom', (await text('#zoom-level')) === '125 %', await text('#zoom-level'));
+  await click('#rotate');
+  check('rotation d’affichage', (await js('return document.querySelector("#stage img").style.transform')).includes('rotate(90deg)'));
+  await says('#info', 'Septembre 2025', 'informations');
+  check('informations du fichier', (await text('#info')).includes('40 × 30'), await text('#info'));
+  await shot('visionneuse');
+  await key('ArrowRight');
+  await until(shownImage, 'image vectorielle');
+  check('SVG affiché sans exécuter son script', (await text('#viewer-name')).includes('dessin.svg') && (await js('return window.hacked === undefined')));
+  await key('f');
+  check('plein écran', (await js('return document.body.classList.contains("has-full")')));
+  await key('ArrowRight');
+  await until(shownImage, 'TIFF converti');
+  check('TIFF affiché, plein écran conservé', (await text('#viewer-name')).includes('scan.tiff') && (await count('.player-frame.is-full')) === 1);
+  await key('Escape');
+  check('Échap quitte le plein écran', (await count('.player-frame.is-full')) === 0 && (await count('#viewer')) === 1);
+  await click('#open-album');
+  await appears('#slideshow-open', 'retour à l’album');
+  check('lien vers l’album physique', (await text('#trail')).includes('Septembre 2025'), await text('#trail'));
+
+  // Diaporama récursif depuis l’album parent.
+  await click('#trail button:nth-child(3)');
+  await appears('[data-name="film.mp4"]', 'album 2025');
+  await click('#slideshow-open');
+  await says('#slide-count', '5 image(s)', 'avec les sous-dossiers');
+  await shot('diaporama-reglages');
+  await click('#recursive');
+  await says('#slide-count', '1 image(s)', 'sans les sous-dossiers');
+  await click('#recursive');
+  await says('#slide-count', '5 image(s)', 'sous-dossiers rétablis');
+  await click('#delay [data-value="3"]');
+  await click('#start');
+  await appears('#slideshow', 'diaporama lancé');
+  const slide = () => text('#slide-position');
+  const seen = [await slide()];
+  for (let i = 0; i < 4; i += 1) { await click('#slide-next'); seen.push(await slide()); }
+  check('ordre alphabétique, sous-dossiers compris', JSON.stringify(seen.map((s) => s.split(' · ')[0])) === JSON.stringify(['ajout.png', 'b.15.01.2010.jpg', 'a.jpg', 'dessin.svg', 'scan.tiff']), seen);
+  await until('return !document.querySelector("#unreadable").hidden || document.querySelector("#stage img").naturalWidth > 0', 'image ou message');
+  await click('#slide-next');
+  check('retour au début', (await slide()).includes('1 sur 5'), await slide());
+  await sleep(3600);
+  check('lecture automatique', (await slide()).includes('2 sur 5'), await slide());
+  await click('#slide-pause');
+  await sleep(3600);
+  check('pause', (await slide()).includes('2 sur 5'), await slide());
+  await click('#slide-previous');
+  check('précédent', (await slide()).includes('1 sur 5'), await slide());
+  await click('#slide-random');
+  check('aléatoire', (await js('return document.querySelector("#slide-random").getAttribute("aria-pressed")')) === 'true');
+  await shot('diaporama');
+  await click('#slide-full');
+  await sleep(3400);
+  check('barre masquée en plein écran', (await count('#slideshow.is-full.is-idle')) === 1);
+  await key('Escape');
+  await click('#quit');
+  await appears('[data-name="film.mp4"]', 'diaporama quitté');
+
+  // Vidéo illisible dans la WebView de l’essai : le repli est proposé.
+  await click('[data-name="film.mp4"]');
+  await appears('#open-external', 'repli vidéo');
+  check('commandes vidéo présentes', (await count('#play, #pause, #stop, #progress, #back-10, #forward-10')) === 6);
+  await shot('video');
+  await click('#back');
+  await appears('[data-name="film.mp4"]', 'retour à l’album');
+  check('aucune erreur dans la visionneuse', (await js('return errors.length')) === 0, await js('return errors.join(" | ")'));
   await close();
 
   // Base endommagée : message clair, fichier conservé.

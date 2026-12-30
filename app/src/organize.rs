@@ -6,7 +6,7 @@ use std::path::Path;
 use omnivia_core::media::Media;
 use omnivia_indexer::ops;
 use omnivia_media::{Fields, FileMetadata};
-use omnivia_store::{Annotation, Decision, Detail, DuplicateGroup, Page, Store};
+use omnivia_store::{Annotation, Decision, Detail, DuplicateGroup, Order, Page, Slide, Store};
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
@@ -148,4 +148,60 @@ pub async fn trash_everywhere(app: AppHandle, id: i64, expected: usize) -> Answe
         ops::trash_everywhere(store, id, expected, &trash)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn get_slides(
+    app: AppHandle,
+    folder: i64,
+    recursive: bool,
+    order: Order,
+) -> Answer<Vec<Slide>> {
+    work(app, move |store, _| {
+        Ok(store.slides(folder, recursive, order)?)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn get_position(app: AppHandle, id: i64) -> Answer<i64> {
+    work(app, move |store, _| Ok(store.position(id)?)).await
+}
+
+#[tauri::command]
+pub async fn set_position(app: AppHandle, id: i64, position: i64, duration: i64) -> Answer<()> {
+    work(app, move |store, _| {
+        Ok(store.set_position(id, position, duration)?)
+    })
+    .await
+}
+
+/// Confie la vidéo à l’application associée par Windows.
+#[tauri::command]
+pub async fn open_external(app: AppHandle, id: i64) -> Answer<()> {
+    work(app, move |store, _| {
+        let record = store.file(id)?;
+        // Seule une vidéo est confiée au système (un SVG pourrait s’exécuter ailleurs).
+        if record.media != omnivia_core::media::Media::Video {
+            return Err(omnivia_media::Error::Unsupported.into());
+        }
+        #[cfg(windows)]
+        {
+            omnivia_platform::open::with_default(&record.path)
+                .map_err(|_| omnivia_media::Error::Unsupported)?;
+            Ok(())
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = record;
+            Err(omnivia_media::Error::Unsupported.into())
+        }
+    })
+    .await
+}
+
+/// Le plein écran de la page ne suffit pas : c’est la fenêtre qui s’agrandit.
+#[tauri::command]
+pub fn set_fullscreen(window: tauri::Window, on: bool) -> Answer<()> {
+    window.set_fullscreen(on).map_err(|_| "unsupported")
 }
