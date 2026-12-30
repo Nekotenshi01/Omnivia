@@ -7,11 +7,11 @@ Application de bureau Windows 11, niveau Complexe (L). Données personnelles loc
 ## 2. Critères (DEV-10)
 | Fonction | Critère | Résultat |
 |---|---|---|
-| Visionneuse | Navigation, plein écran, zoom, rotation d’affichage, informations, accès à l’album | NON VÉRIFIÉ : aperçu à valider avant l’interface |
-| Vidéo | Lecture, pause, arrêt, barre, volume, plein écran, reprise ; format illisible proposé au lecteur par défaut | NON VÉRIFIÉ : essai Windows |
-| Diaporama | Récursif au choix, ordre alphabétique, chronologique ou aléatoire | NON VÉRIFIÉ : à tester |
-| Formats | Liste demandée, limites de codecs indiquées | NON VÉRIFIÉ : essai Windows |
-| Miniatures | En cache, refaites si le fichier change | NON VÉRIFIÉ : à tester |
+| Visionneuse | Navigation, plein écran, zoom, rotation d’affichage, informations, accès à l’album | VÉRIFIÉ sous Linux : smoke.mjs ; NON VÉRIFIÉ sous Windows : essais 1 à 5 de docs/ETAPE-05.md |
+| Vidéo | Lecture, pause, arrêt, barre, volume, plein écran, reprise ; format illisible proposé au lecteur par défaut | NON VÉRIFIÉ : lecture à essayer sous Windows (essais 6 à 8) ; repli et mémorisation vérifiés (smoke.mjs, cargo test) |
+| Diaporama | Récursif au choix, ordre alphabétique, chronologique ou aléatoire | VÉRIFIÉ sous Linux : cargo test (viewing.rs), smoke.mjs |
+| Formats | Liste demandée, limites de codecs indiquées | NON VÉRIFIÉ sous Windows ; décodage de chaque format d’image contrôlé sous Linux |
+| Miniatures | En cache, refaites si le fichier change | VÉRIFIÉ sous Linux : cache nommé par empreinte du contenu, mesure 107 ms puis moins de 1 ms |
 
 Hors périmètre : lecteur de musique (étape suivante), favoris, recherche, conversion de formats.
 
@@ -36,9 +36,9 @@ Hors périmètre : lecteur de musique (étape suivante), favoris, recherche, con
 | REL-01 | REQUIS | oui | Appels Windows faillibles | Erreurs remontées à l’interface en français | cargo clippy, tests | VÉRIFIÉ : smoke.mjs (messages d’erreur), clippy |
 | REL-02 | REQUIS | oui | Fichiers personnels | Écriture sur copie vérifiée, original sauvegardé, aucun écrasement au renommage | cargo test | VÉRIFIÉ : cargo test sous Linux ; tester.cmd sous Windows (remplacement et renommage sans écrasement) |
 | REL-03 | REQUIS | oui | Corbeille | Contrôle préalable et contrôle par le shell ; une autre copie exigée | Tests crates/platform et indexer | VÉRIFIÉ : tester.cmd sous Windows (envoi à la Corbeille, partage réseau refusé) |
-| REL-11 | REQUIS | oui | Prototypes | Demande de l’étape 04, rien d’autre | Relecture | NON VÉRIFIÉ : relecture par le propriétaire |
+| REL-11 | REQUIS | oui | Prototypes | Demande de l’étape 05, rien d’autre | Relecture | NON VÉRIFIÉ : relecture par le propriétaire |
 | REL-14 | DÉFAUT | oui | Résident en zone de notification | Menu Quitter | Essai manuel | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
-| DEV-03 | REQUIS | oui | Moteur d’analyse | Métadonnées, organisation et interface testées sur de vrais fichiers | cargo test, smoke.mjs, docs/ETAPE-04.md | VÉRIFIÉ : cargo test sous Linux (49 tests), smoke.mjs (52 contrôles) |
+| DEV-03 | REQUIS | oui | Moteur d’analyse | Métadonnées, organisation et interface testées sur de vrais fichiers | cargo test, smoke.mjs, docs/ETAPE-05.md | VÉRIFIÉ : cargo test sous Linux (53 tests), smoke.mjs (71 contrôles) |
 | DEV-05 | REQUIS | oui | Objets COM et WinRT | Libération par Drop | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | DEV-09 | REQUIS | oui | Niveau Complexe (L) | Section Profil | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | DEV-10 | REQUIS | oui | Critères de l’étape 02 | Section Critères | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |

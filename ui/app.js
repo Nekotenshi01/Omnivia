@@ -8,6 +8,10 @@ import albums from './views/albums.js';
 import { favorites, recent, search } from './views/placeholders.js';
 import duplicates from './views/duplicates.js';
 import media from './views/media.js';
+import { isFullscreen, setFullscreen } from './components/player.js';
+import viewer from './views/viewer.js';
+import slideshow from './views/slideshow.js';
+import { showFolder } from './views/albums.js';
 import { buildSettings, fillSettings } from './views/settings.js';
 
 const settingsView = { id: 'settings', icon: 'sliders' };
@@ -22,8 +26,37 @@ let current = home;
 // Fiche ouverte par-dessus la vue courante : { id, album } ou null.
 let detail = null;
 
+// Visionneuse : { list, index, album } ; diaporama : { folder, name, slides }.
+let viewing = null;
+let show = null;
+// Ce que l’écran affiché doit libérer en partant, et ses touches.
+let leaving = [];
+let keys = null;
+
 const thumb = (id, size, version) => window.__TAURI__.core.convertFileSrc(`${id}-${size}-${version}`, 'thumb');
-const context = () => ({ state, index, navigate, invoke, actions, thumb, detail, openMedia, closeMedia });
+const source = (id, version) => window.__TAURI__.core.convertFileSrc(`${id}-${version}`, 'media');
+const context = () => ({
+  state, index, navigate, invoke, actions, thumb, source, detail, openMedia, closeMedia,
+  viewer: viewing, openViewer, showItem, closeViewer, openAlbum,
+  slideshow: show, openSlideshow, runSlideshow, closeSlideshow,
+  onLeave: (fn) => leaving.push(fn),
+  onKey: (fn) => { keys = fn; },
+});
+
+/** L’écran à montrer : la fiche passe devant la visionneuse, qui passe devant la vue. */
+const screen = () => (detail && media) || (viewing && viewer) || (show && slideshow) || current;
+
+function leave() {
+  leaving.forEach((fn) => fn());
+  leaving = [];
+  keys = null;
+}
+
+function refresh() {
+  $('banner').replaceChildren();
+  render();
+  $('pane').scrollTop = 0;
+}
 
 // --- Navigation -------------------------------------------------------------
 
@@ -54,30 +87,68 @@ function render() {
   $('settings').hidden = !inSettings || !state;
   $('view').hidden = inSettings && !!state;
   if (!state) return;
+  leave();
+  if (isFullscreen() && screen() !== viewer && screen() !== slideshow) setFullscreen(invoke, null, false);
   if (inSettings) {
     fillSettings(state, actions);
   } else {
-    $('view').replaceChildren(...(detail ? media : current).render(context()));
+    $('view').replaceChildren(...screen().render(context()));
   }
   // Le design system repositionne ses rectangles glissants au redimensionnement.
   window.dispatchEvent(new Event('resize'));
 }
 
+// La fiche remplace la visionneuse : un renommage ou une suppression périmerait sa liste.
 function openMedia(id, album = null) {
+  viewing = null;
   detail = { id, album };
-  $('banner').replaceChildren();
-  render();
-  $('pane').scrollTop = 0;
+  refresh();
 }
 
 function closeMedia() {
   detail = null;
-  $('banner').replaceChildren();
-  render();
+  refresh();
+}
+
+function openViewer(list, at, album = null) {
+  viewing = { list, index: at, album };
+  refresh();
+}
+
+function showItem(at) {
+  viewing = { ...viewing, index: at };
+  refresh();
+}
+
+function closeViewer() {
+  viewing = null;
+  refresh();
+}
+
+function openSlideshow(folder, name) {
+  show = { folder, name, slides: null };
+  refresh();
+}
+
+function runSlideshow(slides) {
+  show = { ...show, slides };
+  refresh();
+}
+
+function closeSlideshow() {
+  show = null;
+  refresh();
+}
+
+function openAlbum(folder) {
+  showFolder(folder);
+  navigate('albums');
 }
 
 function navigate(id) {
   detail = null;
+  viewing = null;
+  show = null;
   current = VIEWS.find((view) => view.id === id) ?? home;
   $('nav').querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('is-active', item.dataset.viewId === current.id));
   $('banner').replaceChildren();
@@ -202,7 +273,7 @@ async function refreshIndex() {
   clearTimeout(timer);
   try {
     index = await invoke('get_index');
-    if (state && !detail) current.update?.(context());
+    if (state && screen() === current) current.update?.(context());
   } catch (code) {
     index = null;
   }
@@ -241,6 +312,14 @@ document.addEventListener('DOMContentLoaded', () => {
     saveSettings({ theme });
   });
   $('confirm-ok').addEventListener('click', () => onConfirm?.());
+  document.addEventListener('keydown', (event) => {
+    // Un champ de saisie ou une boîte de dialogue garde ses touches.
+    if (!keys || !$('confirm').hidden || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.target.matches?.('input, textarea, select')) return;
+    if (event.key === ' ' && event.target.matches?.('button')) return;
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    if (keys(key)) event.preventDefault();
+  });
   applyLanguage('fr');
   render();
   load();

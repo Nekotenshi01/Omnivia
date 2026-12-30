@@ -12,6 +12,12 @@ let shown = '';
 let revision = null;
 let host = null;
 
+/** Dossier à montrer à la prochaine ouverture de la vue. */
+export function showFolder(id) {
+  folder = id;
+  pages = 1;
+}
+
 function open(context, id) {
   folder = id;
   pages = 1;
@@ -41,6 +47,7 @@ function content(context, { trail, folders, files, total_files: total, custom_co
   const crumbs = el('div', { class: 'actions', id: 'trail' },
     el('button', { type: 'button', class: 'btn', onclick: () => open(context, null) }, t('albums.root')),
     ...trail.map(([id, name]) => el('button', { type: 'button', class: 'btn', onclick: () => open(context, id) }, name)),
+    el('button', { type: 'button', class: 'btn primary', id: 'slideshow-open', onclick: () => context.openSlideshow(folder, trail.at(-1)[1]) }, t('slideshow.open')),
     custom && el('button', {
       type: 'button',
       class: 'btn ghost',
@@ -49,6 +56,8 @@ function content(context, { trail, folders, files, total_files: total, custom_co
     }, t('albums.autoCover')));
   const current = trail.at(-1);
   const album = current && { id: current[0], name: current[1] };
+  // Images et vidéos s’ouvrent dans la visionneuse, qui parcourt tout l’album.
+  const visual = files.filter((file) => file.media !== 'audio');
   const items = [
     ...folders.map((child) => tile(context, {
       id: child.cover?.[0] ?? null,
@@ -67,7 +76,7 @@ function content(context, { trail, folders, files, total_files: total, custom_co
         `${size(file.size)} · ${t('albums.modified', { date: date(file.modified) })}`,
         file.state !== 'present' && t(`problem.${file.state === 'online' ? 'online' : 'unreadable'}`),
       ],
-      onOpen: () => context.openMedia(file.id, album),
+      onOpen: () => (file.media === 'audio' ? context.openMedia(file.id, album) : context.openViewer(visual, visual.indexOf(file), album)),
     })),
   ];
   if (!items.length) {

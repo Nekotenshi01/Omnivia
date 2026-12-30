@@ -6,6 +6,7 @@
 pub mod audio;
 pub mod fsinfo;
 pub mod fsops;
+pub mod open;
 pub mod print;
 pub mod recycle;
 pub mod share;

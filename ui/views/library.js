@@ -25,14 +25,14 @@ const library = (id, iconName, media) => {
     }
     target.replaceChildren(el('section', { class: 'card' },
       el('p', { class: 'meta', role: 'status' }, t('library.count', { count: page.total })),
-      el('ul', { class: media === 'audio' ? 'tiles is-list' : 'tiles', id: 'library' }, ...page.items.map((item) => tile(context, {
+      el('ul', { class: media === 'audio' ? 'tiles is-list' : 'tiles', id: 'library' }, ...page.items.map((item, position) => tile(context, {
         id: media === 'audio' ? null : item.id,
         version: item.modified,
         iconName: ICONS[media],
         title: item.title ?? item.name,
         data: item.name,
         lines: [mediaDate(item.date), item.copies > 1 && t('library.copies', { count: item.copies })],
-        onOpen: () => context.openMedia(item.id),
+        onOpen: () => (media === 'audio' ? context.openMedia(item.id) : context.openViewer(page.items.map((i) => ({ ...i, media })), position)),
       }))),
       page.items.length < page.total && el('div', { class: 'actions' },
         el('button', { type: 'button', class: 'btn', onclick: () => { pages += 1; load(context); } }, t('albums.more', { shown: page.items.length, total: page.total })))));

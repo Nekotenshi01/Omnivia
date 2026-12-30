@@ -89,12 +89,18 @@ fn run() -> tauri::Result<()> {
         .register_asynchronous_uri_scheme_protocol("thumb", |context, request, responder| {
             context
                 .app_handle()
-                .state::<thumbs::Thumbnails>()
-                .request(request.uri().path(), responder);
+                .state::<thumbs::Servers>()
+                .thumbnail(request, responder);
+        })
+        .register_asynchronous_uri_scheme_protocol("media", |context, request, responder| {
+            context
+                .app_handle()
+                .state::<thumbs::Servers>()
+                .media(request, responder);
         })
         .setup(|app| {
             let library = library(app);
-            app.manage(thumbs::Thumbnails::start(library.database.clone()));
+            app.manage(thumbs::Servers::start(library.database.clone()));
             app.manage(library);
             Ok(())
         })
@@ -122,6 +128,11 @@ fn run() -> tauri::Result<()> {
             organize::set_decision,
             organize::trash_location,
             organize::trash_everywhere,
+            organize::get_slides,
+            organize::get_position,
+            organize::set_position,
+            organize::open_external,
+            organize::set_fullscreen,
         ])
         .run(tauri::generate_context!())
 }
