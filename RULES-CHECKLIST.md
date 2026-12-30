@@ -13,8 +13,8 @@ Application de bureau Windows 11, niveau Complexe (L). Données personnelles loc
 | Métadonnées | Lecture EXIF, IPTC, XMP ; écriture JPEG, PNG, audio ; image et autres données intactes | VÉRIFIÉ : cargo test omnivia-media sous Linux sur des fichiers créés par les essais (aucune photo d’appareil réel) |
 | Couvertures | Automatique, choisie, suit un dossier renommé | VÉRIFIÉ : cargo test sous Linux |
 | Doublons | Aucune décision automatique, jamais le dernier exemplaire | VÉRIFIÉ : cargo test et smoke.mjs sous Linux (Corbeille simulée) |
-| Windows : essais automatiques | Paquet tester.cmd | ÉCHEC : 54 réussis, 1 échec au premier essai ; corrigé, NON VÉRIFIÉ sous Windows |
-| Windows : essai manuel | Tableau de docs/ETAPE-04.md | ÉCHEC : essai 6 ; 7 et 11 non faits ; correctif NON VÉRIFIÉ sous Windows |
+| Windows : essais automatiques | Paquet tester.cmd | VÉRIFIÉ : rapport tester.cmd du propriétaire (Windows 10.0.26300), 56 réussis, 0 échec |
+| Windows : essai manuel | Tableau de docs/ETAPE-04.md | NON VÉRIFIÉ : essai 11 réussi ; 6 et 7 à refaire ; autres essais non confirmés |
 
 Hors périmètre : visionneuse, lecteur, favoris, recherche, installateur.
 

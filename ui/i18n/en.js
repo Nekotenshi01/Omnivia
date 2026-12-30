@@ -23,6 +23,7 @@ export default {
   'media.nothingToWrite': 'Nothing to write: the file already holds these values, or the fields are empty.',
   'media.readOnly': 'Omnivia cannot write this format: read only.',
   'media.empty': 'nothing',
+  'media.dateUsed': 'Date used by Omnivia: {date} ({source})',
   'media.dates': 'Dates', 'media.used': 'Used', 'media.useNameDate': 'Suggest this date',
   'media.rename': 'Rename', 'media.renamed': 'File renamed.',
   'media.locations': 'Locations ({count})',

@@ -42,7 +42,11 @@ function content(context, { detail, file, file_error: fileError }) {
       input,
       el('small', { class: 'meta', 'data-in-file': field }, inFile
         ? t('media.inFile', { value: field === 'date' ? mediaDate(inFile) : inFile })
-        : t('media.notInFile')));
+        : t('media.notInFile')),
+      // La date retenue se voit là où on la cherche, sans remplir le champ à la place de l’utilisateur.
+      field === 'date' && el('small', { class: 'meta', id: 'date-used' }, t('media.dateUsed', {
+        date: mediaDate(detail.dates.used), source: t(`source.${detail.dates.source}`),
+      })));
   });
   const values = () => Object.fromEntries(FIELDS.map((field) => [field, inputs[field].value.trim() || null]));
 

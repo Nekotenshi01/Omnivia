@@ -145,6 +145,7 @@ try {
   await says('#banner', 'renommé', 'fichier renommé');
   check('renommé sur le disque', existsSync(file('2025/Août 2025/b.15.01.2010.jpg')) && !existsSync(file('2025/Août 2025/b.jpg')));
   check('date du nom retenue', (await text('#dates li:first-child')).includes('Lue dans le nom') && (await text('#dates li:first-child')).includes('Utilisée'), await text('#dates'));
+  check('date retenue visible sous le champ', (await text('#date-used')).includes('15/01/2010') && (await text('#date-used')).includes('Lue dans le nom'), await text('#date-used'));
   const before = readFileSync(file('2025/Août 2025/b.15.01.2010.jpg'));
   await type('#field-title', 'Plage <b>');
   await click('#save');

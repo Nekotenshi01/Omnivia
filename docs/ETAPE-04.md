@@ -52,6 +52,12 @@ Cause reproduite pour l'échec automatique, et pour un défaut qui explique prob
 la copie renommée d'une image déjà connue ne donnait pas sa date. Les deux sont corrigés ;
 **à revérifier sous Windows.**
 
+## Résultat sous Windows, second essai
+
+56 tests réussis, 0 échec. Essai manuel 11 réussi. Essai 6 : la fiche montrait « Dans le fichier :
+rien » sous le champ Date, sans la date lue dans le nom (affichée plus bas). La date utilisée et sa
+source figurent désormais sous le champ ; **essais 6 et 7 à refaire.**
+
 ## Tests automatiques sous Windows
 
 Dans le paquet, double-cliquez `tester.cmd`, puis renvoyez `rapport-tests.txt`. Les essais créent
@@ -70,7 +76,7 @@ images fabriquées pour les essais 3, 6 et 11 : copiez-les dans un dossier analy
 | 3 | Copier `image1.png` en `image1-copie.png` | Un seul élément dans Images avec « 2 emplacements » ; un groupe dans Doublons |
 | 4 | Doublons : « Conserver », revenir par « Conservés », puis « Remettre à traiter » | Aucun fichier touché |
 | 5 | Doublons : corbeille sur la copie | Elle est dans la Corbeille Windows, l'original reste |
-| 6 | Copier `essai\image.15.01.2010.png`, ouvrir sa fiche | Date du 15/01/2010, « Lue dans le nom », « Utilisée » |
+| 6 | Copier `essai\image.15.01.2010.png`, ouvrir sa fiche | Sous le champ Date : « Date utilisée par Omnivia : 15/01/2010 (Lue dans le nom) » |
 | 7 | Couper la reconnaissance des dates dans Paramètres | La date du nom n'est plus utilisée |
 | 8 | Sur une photo JPEG : saisir un titre, « Enregistrer dans Omnivia » | « Dans le fichier : rien » reste affiché |
 | 9 | « Écrire dans le fichier », puis Propriétés > Détails dans l'Explorateur | Titre visible ; la date de création du fichier n'a pas changé |
