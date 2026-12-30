@@ -1,0 +1,11 @@
+ffmpeg.exe est un programme séparé, fourni avec Omnivia pour lire les pistes
+audio que Windows n'ouvre pas. Omnivia le lance, sans le modifier ni s'y lier.
+
+FFmpeg, (c) les contributeurs de FFmpeg, sous licence GNU LGPL 2.1 ou plus
+récente (voir FFmpeg-LGPL-2.1.txt).
+
+Sources : https://github.com/FFmpeg/FFmpeg, étiquette n8.0
+          (commit 140fd653aed8cad774f991ba083e2d01e86420c7), non modifiées.
+Construction : FFmpeg-build.sh (décodage audio seul, sans --enable-gpl ni
+--enable-nonfree, sans bibliothèque externe). Vous pouvez remplacer
+ffmpeg.exe par votre propre construction.

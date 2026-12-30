@@ -2,6 +2,7 @@
 
 mod index;
 mod library;
+mod music;
 mod paths;
 mod playlists;
 mod viewing;
@@ -10,6 +11,7 @@ pub use index::{Album, AlbumFile, AlbumFolder, Found, Known, Metadata, Pending, 
 pub use library::{
     Annotation, Dates, Decision, Detail, DuplicateGroup, FileRecord, Item, Location, Page,
 };
+pub use music::Song;
 pub use playlists::{Playlist, PlaylistItem};
 pub use viewing::{Order, Slide};
 

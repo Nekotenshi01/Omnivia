@@ -3,7 +3,9 @@ import { el, icon } from './components/dom.js';
 import { banner, errorBanner, loading } from './components/states.js';
 import { setLanguage, t } from './i18n.js';
 import home from './views/home.js';
-import { images, music, videos } from './views/library.js';
+import { images, videos } from './views/library.js';
+import music, { showTab } from './views/music.js';
+import { createDock } from './components/dock.js';
 import albums from './views/albums.js';
 import { favorites, recent, search } from './views/placeholders.js';
 import duplicates from './views/duplicates.js';
@@ -39,6 +41,8 @@ const context = () => ({
   state, index, navigate, invoke, actions, thumb, source, detail, openMedia, closeMedia,
   viewer: viewing, openViewer, showItem, closeViewer, openAlbum,
   slideshow: show, openSlideshow, runSlideshow, closeSlideshow,
+  player: dock,
+  rerender: refresh,
   onLeave: (fn) => leaving.push(fn),
   onKey: (fn) => { keys = fn; },
 });
@@ -157,6 +161,14 @@ function navigate(id) {
   $('pane').scrollTop = 0;
 }
 
+// La barre de lecture vit hors des vues : elle reste d’un écran à l’autre.
+let dock = null;
+
+function showQueue() {
+  showTab('now');
+  navigate('music');
+}
+
 // --- Actions ------------------------------------------------------------------
 
 let onConfirm = null;
@@ -214,6 +226,9 @@ const actions = {
       $('pane').scrollTop = 0;
       return undefined;
     }
+  },
+  warn(text) {
+    $('banner').replaceChildren(banner('warning', text));
   },
   notify(text) {
     $('banner').replaceChildren(banner('success', text));
@@ -322,5 +337,6 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   applyLanguage('fr');
   render();
+  dock = createDock($('dock'), context, showQueue);
   load();
 });

@@ -203,3 +203,35 @@ fn miniature_reduite() {
     fs::write(&text, b"pas une image").expect("fichier");
     assert!(thumbnail(&text, 16).is_err());
 }
+
+#[test]
+fn pochette_integree_a_un_fichier_audio() {
+    use lofty::config::WriteOptions;
+    use lofty::picture::{MimeType, Picture, PictureType};
+    use lofty::tag::{Tag, TagExt, TagType};
+
+    let dir = std::env::temp_dir().join(format!("omnivia-cover-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dossier");
+    let path = dir.join("piste.wav");
+    let mut wav = b"RIFF\x64\x1f\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data\x40\x1f\0\0".to_vec();
+    wav.resize(wav.len() + 8000, 0);
+    std::fs::write(&path, wav).expect("piste");
+    assert!(omnivia_media::cover(&path, 64).is_err());
+    let mut png = Vec::new();
+    image::RgbImage::from_pixel(100, 80, image::Rgb([10, 20, 30]))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .expect("image");
+    let mut tag = Tag::new(TagType::Id3v2);
+    tag.push_picture(
+        Picture::unchecked(png)
+            .pic_type(PictureType::CoverFront)
+            .mime_type(MimeType::Png)
+            .build(),
+    );
+    tag.save_to_path(&path, WriteOptions::default())
+        .expect("étiquette");
+    let jpeg = omnivia_media::cover(&path, 64).expect("pochette");
+    let small = image::load_from_memory(&jpeg).expect("jpeg");
+    assert_eq!((small.width(), small.height()), (64, 51));
+    std::fs::remove_dir_all(dir).expect("nettoyage");
+}

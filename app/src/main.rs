@@ -3,7 +3,11 @@
 
 mod commands;
 mod log;
+mod music;
 mod organize;
+mod player;
+#[cfg(debug_assertions)]
+mod selftest;
 mod thumbs;
 
 use std::path::PathBuf;
@@ -11,7 +15,7 @@ use std::sync::Mutex;
 
 use omnivia_indexer::Indexer;
 use omnivia_store::{Origin, Store};
-use tauri::Manager;
+use tauri::{Manager, RunEvent};
 
 /// Base ouverte, ou code de la raison pour laquelle elle ne l’est pas.
 pub struct Library {
@@ -80,10 +84,7 @@ fn run() -> tauri::Result<()> {
     tauri::Builder::default()
         // Deux instances se disputeraient la base (DSK-06). À déclarer en premier.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            player::show_window(app);
         }))
         .plugin(tauri_plugin_dialog::init())
         .register_asynchronous_uri_scheme_protocol("thumb", |context, request, responder| {
@@ -102,6 +103,10 @@ fn run() -> tauri::Result<()> {
             let library = library(app);
             app.manage(thumbs::Servers::start(library.database.clone()));
             app.manage(library);
+            let handle = player::start(app.handle());
+            app.manage(handle);
+            #[cfg(debug_assertions)]
+            selftest::start(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -133,8 +138,38 @@ fn run() -> tauri::Result<()> {
             organize::set_position,
             organize::open_external,
             organize::set_fullscreen,
+            music::get_songs,
+            music::play_songs,
+            music::play_playlist,
+            music::get_player,
+            music::get_queue,
+            music::player_command,
+            music::get_playlists,
+            music::get_playlist,
+            music::create_playlist,
+            music::rename_playlist,
+            music::delete_playlist,
+            music::add_to_playlist,
+            music::remove_from_playlist,
+            music::move_in_playlist,
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())?
+        .run(|app, event| {
+            // Fenêtre fermée : rester dans la zone de notification tant que de la
+            // musique est chargée. « Quitter » fournit un code et passe.
+            if let RunEvent::ExitRequested {
+                api, code: None, ..
+            } = event
+            {
+                let playing = app
+                    .try_state::<player::Handle>()
+                    .is_some_and(|p| p.snapshot().state != omnivia_player::State::Stopped);
+                if playing {
+                    api.prevent_exit();
+                }
+            }
+        });
+    Ok(())
 }
 
 fn main() {
