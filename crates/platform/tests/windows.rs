@@ -94,3 +94,73 @@ fn remplacement_et_renommage_sans_ecrasement() {
     assert_eq!(fs::read(&other).expect("intact"), b"autre");
     fsops::rename_new(&target, &dir.join("Été.txt")).expect("changement de casse");
 }
+
+#[test]
+fn impression_vers_un_pdf() {
+    use omnivia_platform::print::{self, Job, Page};
+
+    let printers = print::printers().expect("liste des imprimantes");
+    for printer in &printers {
+        println!(
+            "imprimante : {}{}{}",
+            printer.name,
+            if printer.default {
+                " (par défaut)"
+            } else {
+                ""
+            },
+            printer
+                .problem
+                .map(|p| format!(" [{p}]"))
+                .unwrap_or_default()
+        );
+    }
+    let name = "Microsoft Print to PDF";
+    if !printers.iter().any(|p| p.name == name) {
+        println!("NON VÉRIFIÉ : « {name} » absente, aucune impression envoyée");
+        return;
+    }
+    let papers = print::papers(name).expect("formats de papier");
+    let a4 = papers.iter().find(|p| p.id == 9).expect("A4 proposé");
+    assert!((a4.size.0 - 210.0).abs() < 1.0 && (a4.size.1 - 297.0).abs() < 1.0);
+    let output = std::env::temp_dir().join(format!("omnivia-{}.pdf", std::process::id()));
+    let pixels = [40u8, 90, 200, 255].repeat(400 * 300);
+    print::print(
+        &Job {
+            printer: name,
+            mode: None,
+            paper: a4.id,
+            landscape: true,
+            copies: 2,
+            title: "Essai Omnivia",
+            output: Some(&output),
+        },
+        &Page {
+            pixels: &pixels,
+            width: 400,
+            height: 300,
+            target: (20.0, 20.0, 200.0, 150.0),
+        },
+    )
+    .expect("impression");
+    // La file d’impression écrit le fichier après la fin de l’appel.
+    let mut bytes = Vec::new();
+    for _ in 0..100 {
+        bytes = std::fs::read(&output).unwrap_or_default();
+        if bytes.windows(5).any(|w| w == b"%%EOF") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    assert!(bytes.starts_with(b"%PDF"), "{} octets", bytes.len());
+    println!("PDF de {} octets écrit", bytes.len());
+    let _ = std::fs::remove_file(output);
+}
+
+#[test]
+fn localsend_cherche_sans_erreur() {
+    match omnivia_platform::outbox::localsend() {
+        Some(program) => println!("LocalSend trouvé : {}", program.display()),
+        None => println!("LocalSend non trouvé sur ce PC"),
+    }
+}
