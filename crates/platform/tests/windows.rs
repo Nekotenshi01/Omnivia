@@ -1,0 +1,61 @@
+//! Tests sur un vrai Windows. Ils ne touchent que des fichiers qu’ils créent.
+#![cfg(windows)]
+
+use std::fs;
+use std::path::PathBuf;
+
+use omnivia_platform::{recycle, thumbs, Error};
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("omnivia-test-{}-{name}", std::process::id()));
+    fs::create_dir_all(&dir).expect("dossier de test");
+    dir
+}
+
+#[test]
+fn fichier_local_envoye_a_la_corbeille() {
+    let file = scratch("recycle").join("été à supprimer.txt");
+    fs::write(&file, b"test").expect("fichier de test");
+    recycle::recycle(&file).expect("envoi à la Corbeille");
+    assert!(!file.exists());
+}
+
+#[test]
+fn partage_reseau_refuse_et_fichier_intact() {
+    let file = scratch("unc").join("garder.txt");
+    fs::write(&file, b"test").expect("fichier de test");
+    let text = file.to_string_lossy().into_owned();
+    // Partage administratif de la machine locale : c’est un chemin réseau.
+    let unc = PathBuf::from(format!("\\\\localhost\\{}$\\{}", &text[..1], &text[3..]));
+    assert!(unc.exists(), "partage administratif inaccessible : {unc:?}");
+    assert!(matches!(
+        recycle::recycle(&unc),
+        Err(Error::NoRecycleBin(_))
+    ));
+    assert!(file.exists());
+}
+
+#[test]
+fn fichier_absent_signale() {
+    let missing = scratch("absent").join("rien.txt");
+    assert!(matches!(recycle::recycle(&missing), Err(Error::NotFound)));
+}
+
+#[test]
+fn miniature_d_une_image_bmp() {
+    // BMP 2 x 2 en 24 bits, construit à la main.
+    let mut bmp = vec![b'B', b'M'];
+    for v in [70u32, 0, 54, 40, 2, 2] {
+        bmp.extend(v.to_le_bytes());
+    }
+    bmp.extend(1u16.to_le_bytes());
+    bmp.extend(24u16.to_le_bytes());
+    for v in [0u32, 16, 0, 0, 0, 0] {
+        bmp.extend(v.to_le_bytes());
+    }
+    bmp.extend([0x80u8; 16]);
+    let file = scratch("thumb").join("image.bmp");
+    fs::write(&file, bmp).expect("image de test");
+    let found = thumbs::has_thumbnail(&file).expect("appel au shell");
+    println!("::notice title=Miniature BMP::{found}");
+}

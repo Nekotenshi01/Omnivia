@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="fr" data-theme="dark" data-style="graphite">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Omnivia : prototypes</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="components.css">
+  <link rel="stylesheet" href="proto.css">
+</head>
+<body>
+  <main class="proto">
+    <header>
+      <h1>Prototypes de l’étape 02</h1>
+      <p class="meta">Choisissez un fichier, puis essayez chaque fonction.</p>
+      <div class="row">
+        <button type="button" class="btn" data-theme-set="dark">Sombre</button>
+        <button type="button" class="btn" data-theme-set="light">Clair</button>
+      </div>
+    </header>
+    <p class="badge" id="message" role="status" hidden></p>
+      <section class="card stagger">
+        <h2>1. Fichier d’essai</h2>
+        <p class="meta">Utilisez une copie : la Corbeille le déplacera.</p>
+        <div class="row">
+          <button type="button" class="btn primary" id="choose">Choisir un fichier</button>
+        </div>
+        <p id="selected">Aucun fichier choisi.</p>
+      </section>
+      <section class="card stagger">
+        <h2>2. Lecteur audio</h2>
+        <p class="meta">Lancez la musique, fermez la fenêtre : elle doit continuer. Menu près de l’horloge pour rouvrir ou quitter.</p>
+        <div class="row">
+          <button type="button" class="btn" id="play">Lire</button>
+          <button type="button" class="btn" id="toggle">Pause ou reprise</button>
+        </div>
+        <p id="audio">À l’arrêt.</p>
+      </section>
+      <section class="card stagger">
+        <h2>3. Partage et impression</h2>
+        <p class="meta">Les fenêtres de Windows doivent s’ouvrir.</p>
+        <div class="row">
+          <button type="button" class="btn" id="share">Partager</button>
+          <button type="button" class="btn" id="print">Imprimer l’image</button>
+        </div>
+      </section>
+      <section class="card stagger">
+        <h2>4. Corbeille</h2>
+        <p class="meta">Le fichier doit être restaurable depuis la Corbeille.</p>
+        <div class="row">
+          <button type="button" class="btn" id="recycle">Envoyer à la Corbeille</button>
+          <button type="button" class="btn" id="confirm">Confirmer l’envoi</button>
+          <button type="button" class="btn" id="cancel">Annuler</button>
+        </div>
+      </section>
+      <section class="card stagger">
+        <h2>5. Formats</h2>
+        <p class="meta">Aperçu par le moteur de la fenêtre et miniature par Windows.</p>
+        <div id="preview"></div>
+        <p id="verdict">Aucun fichier à tester.</p>
+      </section>
+  </main>
+  <script src="components.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
