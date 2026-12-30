@@ -61,6 +61,12 @@ Double-cliquez d'abord `tester.cmd` : la série `9-lecteur` lit réellement chaq
 | 10 | Relancer, ouvrir la playlist | Ordre et préférences retrouvés |
 | 11 | « Quitter Omnivia » pendant une lecture | La musique s'arrête, aucun `omnivia.exe` dans le Gestionnaire des tâches |
 
+## Résultat sous Windows
+
+Windows 10.0.26300.10251 : 68 tests réussis, 0 échec, et l'essai de volume réussi. Lecture réelle des
+échantillons : MP3, OGG, WAV, FLAC, AAC, M4A, WMA, Opus et ALAC lus directement par Windows sur
+cette machine ; AIFF par FFmpeg. Le propriétaire a déclaré tous les essais manuels réussis.
+
 ## Adaptations d'interface
 
 Aperçu validé avant réalisation. Marquées `ds-adapt` : icônes de lecture, liste de pistes, pochette,

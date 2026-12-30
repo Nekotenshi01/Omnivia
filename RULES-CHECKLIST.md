@@ -7,10 +7,10 @@ Application de bureau Windows 11, niveau Complexe (L). Données personnelles loc
 ## 2. Critères (DEV-10)
 | Fonction | Critère | Résultat |
 |---|---|---|
-| Lecture | Lecture, pause, arrêt, suivant, précédent, volume, progression, répétition, aléatoire | VÉRIFIÉ sous Linux (son simulé) : cargo test, smoke.mjs ; NON VÉRIFIÉ sous Windows : essais 1 à 4 |
+| Lecture | Lecture, pause, arrêt, suivant, précédent, volume, progression, répétition, aléatoire | VÉRIFIÉ sous Linux (son simulé) : cargo test, smoke.mjs ; essais 1 à 4 validés par le propriétaire sous Windows |
 | Playlists | Créer, renommer, supprimer, ajouter, retirer, ordre et préférences conservés | VÉRIFIÉ sous Linux : cargo test, smoke.mjs |
-| Arrière-plan | Lecture maintenue fenêtre fermée, icône et menu, commandes multimédias, Quitter | VÉRIFIÉ sous Linux pour la continuité : smoke.mjs ; NON VÉRIFIÉ : icône et touches, essais 6 à 11 |
-| Formats | MP3, OGG, WAV, FLAC, AAC, M4A, WMA, Opus, AIFF, ALAC | VÉRIFIÉ sous Linux : décodés par le FFmpeg réduit ; NON VÉRIFIÉ sous Windows : tester.cmd |
+| Arrière-plan | Lecture maintenue fenêtre fermée, icône et menu, commandes multimédias, Quitter | VÉRIFIÉ sous Linux pour la continuité : smoke.mjs ; essais 6 à 11 validés par le propriétaire sous Windows |
+| Formats | MP3, OGG, WAV, FLAC, AAC, M4A, WMA, Opus, AIFF, ALAC | VÉRIFIÉ sous Linux : décodés par le FFmpeg réduit ; VÉRIFIÉ sous Windows : tester.cmd (9 directs, AIFF par FFmpeg) |
 
 Hors périmètre : étape 07 et suivantes, conversion de formats pour l’utilisateur, FFmpeg pour la vidéo.
 
@@ -37,7 +37,7 @@ Hors périmètre : étape 07 et suivantes, conversion de formats pour l’utilis
 | REL-03 | REQUIS | oui | Corbeille | Contrôle préalable et contrôle par le shell ; une autre copie exigée | Tests crates/platform et indexer | VÉRIFIÉ : tester.cmd sous Windows (envoi à la Corbeille, partage réseau refusé) |
 | REL-11 | REQUIS | oui | Prototypes | Demande de l’étape 06, rien d’autre | Relecture | NON VÉRIFIÉ : relecture par le propriétaire |
 | REL-14 | DÉFAUT | oui | Résident en zone de notification | Menu Quitter | Essai manuel | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
-| DEV-03 | REQUIS | oui | Moteur d’analyse | Métadonnées, organisation et interface testées sur de vrais fichiers | cargo test, smoke.mjs, docs/ETAPE-06.md | VÉRIFIÉ : cargo test sous Linux (62 tests), smoke.mjs (83 contrôles) |
+| DEV-03 | REQUIS | oui | Moteur d’analyse | Métadonnées, organisation et interface testées sur de vrais fichiers | cargo test, smoke.mjs, docs/ETAPE-06.md | VÉRIFIÉ : cargo test sous Linux (62 tests), smoke.mjs (83 contrôles), tester.cmd sous Windows (68 tests et volume) |
 | DEV-05 | REQUIS | oui | Objets COM et WinRT | Libération par Drop | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | DEV-09 | REQUIS | oui | Niveau Complexe (L) | Section Profil | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | DEV-10 | REQUIS | oui | Critères de l’étape 02 | Section Critères | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
