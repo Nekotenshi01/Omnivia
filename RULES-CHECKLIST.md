@@ -1,24 +1,28 @@
 # Checklist : Omnivia
-Date : 30/12/2026 · Portée : étape 06 (lecteur musical)
+Date : 30/12/2026 · Portée : étapes 07 (retouche, gestion des fichiers) et 08 (partage, impression), à la demande du propriétaire
 
 ## 1. Profil
-Application de bureau Windows 11, niveau Complexe (L). Données personnelles locales. Aucun réseau. Utilisateur : le propriétaire, puis des proches. Interface en français. Skill `personal-ui-design-system` : disponible (chargé à l’étape 01).
+Application de bureau Windows 11, niveau Complexe (L). Données personnelles locales. Aucun réseau dans Omnivia : LocalSend, Gmail et le partage Windows envoient eux-mêmes. Utilisateur : le propriétaire, puis des proches. Interface en français. Skill `personal-ui-design-system` : disponible (chargé à l’étape 01).
 
 ## 2. Critères (DEV-10)
 | Fonction | Critère | Résultat |
 |---|---|---|
-| Lecture | Lecture, pause, arrêt, suivant, précédent, volume, progression, répétition, aléatoire | VÉRIFIÉ sous Linux (son simulé) : cargo test, smoke.mjs ; essais 1 à 4 validés par le propriétaire sous Windows |
-| Playlists | Créer, renommer, supprimer, ajouter, retirer, ordre et préférences conservés | VÉRIFIÉ sous Linux : cargo test, smoke.mjs |
-| Arrière-plan | Lecture maintenue fenêtre fermée, icône et menu, commandes multimédias, Quitter | VÉRIFIÉ sous Linux pour la continuité : smoke.mjs ; essais 6 à 11 validés par le propriétaire sous Windows |
-| Formats | MP3, OGG, WAV, FLAC, AAC, M4A, WMA, Opus, AIFF, ALAC | VÉRIFIÉ sous Linux : décodés par le FFmpeg réduit ; VÉRIFIÉ sous Windows : tester.cmd (9 directs, AIFF par FFmpeg) |
+| Retouche | Recadrage, rotation, retournements, luminosité, contraste, saturation, température, exposition, netteté, redimensionnement, aperçu, export JPEG, PNG, WebP, TIFF, BMP ; original intact | NON VÉRIFIÉ : à développer |
+| Déplacement | Vers un album, entre albums, à la racine ; aucun écrasement ; autre disque : copie vérifiée puis Corbeille | NON VÉRIFIÉ : à développer |
+| Suppression | Retirer de l’album ou Corbeille, avec confirmation ; récupération depuis la Corbeille | NON VÉRIFIÉ : à développer |
+| Partage | LocalSend, Gmail, partage de Windows et de proximité ; aucun envoi annoncé comme réussi ; absence gérée | NON VÉRIFIÉ : à développer |
+| Impression | Imprimante, copies, format, orientation, ajustement, marges, aperçu, réglages du pilote ; erreurs et annulation | NON VÉRIFIÉ : à développer |
 
-Hors périmètre : étape 07 et suivantes, conversion de formats pour l’utilisateur, FFmpeg pour la vidéo.
+Hors périmètre : étape 09 et suivantes, retouche des vidéos, écrasement de l’original, restauration depuis Omnivia (la Corbeille de Windows s’en charge).
 
 ## 3. Risques (SEC-16)
 - Suppression définitive involontaire : REL-03, SEC-12.
 - Fichier piégé décodé pour les métadonnées ou miniatures : mémoire bornée, arrêt du décodage sans arrêt de l’application.
 - Écriture dans un fichier qui l’abîme : copie vérifiée, original sauvegardé (REL-02).
 - Dépendance vulnérable : SEC-07.
+- Déplacement interrompu : la source reste en place tant que la copie n’est pas vérifiée.
+- Partage d’une photo contenant sa position : signalé avant l’envoi.
+- Image démesurée à retoucher : mémoire bornée.
 
 ## 4. Règles
 | ID | Statut | Applicable | Justification | Implémentation | Test de validation | Résultat |
@@ -35,7 +39,7 @@ Hors périmètre : étape 07 et suivantes, conversion de formats pour l’utilis
 | REL-01 | REQUIS | oui | Appels Windows faillibles | Erreurs remontées à l’interface en français | cargo clippy, tests | VÉRIFIÉ : smoke.mjs (messages d’erreur), clippy |
 | REL-02 | REQUIS | oui | Fichiers personnels | Écriture sur copie vérifiée, original sauvegardé, aucun écrasement au renommage | cargo test | VÉRIFIÉ : cargo test sous Linux ; tester.cmd sous Windows (remplacement et renommage sans écrasement) |
 | REL-03 | REQUIS | oui | Corbeille | Contrôle préalable et contrôle par le shell ; une autre copie exigée | Tests crates/platform et indexer | VÉRIFIÉ : tester.cmd sous Windows (envoi à la Corbeille, partage réseau refusé) |
-| REL-11 | REQUIS | oui | Prototypes | Demande de l’étape 06, rien d’autre | Relecture | NON VÉRIFIÉ : relecture par le propriétaire |
+| REL-11 | REQUIS | oui | Prototypes | Demandes des étapes 07 et 08, rien d’autre | Relecture | NON VÉRIFIÉ : relecture par le propriétaire |
 | REL-14 | DÉFAUT | oui | Résident en zone de notification | Menu Quitter | Essai manuel | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | DEV-03 | REQUIS | oui | Moteur d’analyse | Métadonnées, organisation et interface testées sur de vrais fichiers | cargo test, smoke.mjs, docs/ETAPE-06.md | VÉRIFIÉ : cargo test sous Linux (62 tests), smoke.mjs (83 contrôles), tester.cmd sous Windows (68 tests et volume) |
 | DEV-05 | REQUIS | oui | Objets COM et WinRT | Libération par Drop | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
@@ -56,7 +60,7 @@ Hors périmètre : étape 07 et suivantes, conversion de formats pour l’utilis
 | LOC-09 | REQUIS | oui | Accents et Unicode | Chemins OsString, UTF-8 | Test avec nom accentué | VÉRIFIÉ : cargo test (nom accentué avec emoji) |
 | UIX-01 | REQUIS SI APPLICABLE | oui | Interface d’essai | Assets du design system copiés sans modification | check_conformity.py | VÉRIFIÉ : check_conformity.py, 0 erreur |
 | UIX-03 | REQUIS SI APPLICABLE | oui | Skill d’interface | Skill chargé à l’étape 01 | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
-| SEC-04 | REQUIS SI APPLICABLE | Non applicable | aucune communication réseau | - | - | Non applicable |
+| SEC-04 | REQUIS SI APPLICABLE | Non applicable | aucune communication réseau propre à Omnivia | - | - | Non applicable |
 | SEC-05 | REQUIS SI APPLICABLE | Non applicable | aucun compte | - | - | Non applicable |
 | SEC-10 | REQUIS SI APPLICABLE | Non applicable | pas d’application web | - | - | Non applicable |
 | SEC-11 | REQUIS SI APPLICABLE | Non applicable | aucun service | - | - | Non applicable |

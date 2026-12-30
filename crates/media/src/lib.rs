@@ -1,5 +1,6 @@
 //! Contenu des fichiers : métadonnées (lecture et écriture) et miniatures.
 
+pub mod edit;
 mod iptc;
 mod jpeg;
 mod png;

@@ -596,6 +596,53 @@ impl Store {
         Ok(())
     }
 
+    /// Chemin d’un album visible.
+    pub fn folder_path(&self, folder: i64) -> Result<PathBuf> {
+        self.0
+            .query_row(
+                "SELECT r.path, d.rel_path FROM folders d JOIN roots r ON r.id = d.root_id
+                 WHERE d.id = ?1 AND r.enabled = 1",
+                [folder],
+                |r| {
+                    Ok(path_of(
+                        &r.get::<_, Vec<u8>>(0)?,
+                        &r.get::<_, Vec<u8>>(1)?,
+                        &[],
+                    ))
+                },
+            )
+            .optional()?
+            .ok_or(Error::NotFound)
+    }
+
+    /// Dossier racine de l’emplacement qui contient cet album.
+    pub fn root_folder(&self, folder: i64) -> Result<i64> {
+        self.0
+            .query_row(
+                "SELECT top.id FROM folders d JOIN folders top
+                 ON top.root_id = d.root_id AND top.parent_id IS NULL WHERE d.id = ?1",
+                [folder],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or(Error::NotFound)
+    }
+
+    /// Le fichier vient d’être déplacé par Omnivia.
+    pub fn moved(&self, id: i64, folder: i64, name: &std::ffi::OsStr) -> Result<()> {
+        // Une ligne périmée portant ce nom à l’arrivée ne décrit plus rien.
+        self.0.execute(
+            "DELETE FROM files WHERE folder_id = ?1 AND name = ?2 AND id <> ?3",
+            params![folder, paths::encode(std::path::Path::new(name)), id],
+        )?;
+        // En une seule requête : l’ancien nom peut être pris dans l’album d’arrivée.
+        self.0.execute(
+            "UPDATE files SET folder_id = ?2, name = ?3 WHERE id = ?1",
+            params![id, folder, paths::encode(std::path::Path::new(name))],
+        )?;
+        self.renamed(id, name)
+    }
+
     /// Le fichier vient d’être envoyé à la Corbeille.
     pub fn forget_file(&self, id: i64) -> Result<()> {
         self.0.execute("DELETE FROM files WHERE id = ?1", [id])?;
