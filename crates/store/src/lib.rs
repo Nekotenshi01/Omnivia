@@ -3,12 +3,14 @@
 mod index;
 mod library;
 mod paths;
+mod playlists;
 mod viewing;
 
 pub use index::{Album, AlbumFile, AlbumFolder, Found, Known, Metadata, Pending, Problem, Summary};
 pub use library::{
     Annotation, Dates, Decision, Detail, DuplicateGroup, FileRecord, Item, Location, Page,
 };
+pub use playlists::{Playlist, PlaylistItem};
 pub use viewing::{Order, Slide};
 
 use std::path::{Path, PathBuf};
@@ -26,6 +28,7 @@ const SCHEMA: &[M<'static>] = &[
     M::up(include_str!("schema_v2.sql")),
     M::up(include_str!("schema_v3.sql")),
     M::up(include_str!("schema_v4.sql")),
+    M::up(include_str!("schema_v5.sql")),
 ];
 const SETTINGS_KEY: &str = "app";
 
@@ -53,6 +56,8 @@ pub enum Error {
     Invalid,
     #[error("cette exclusion existe déjà")]
     ExclusionExists,
+    #[error("une playlist porte déjà ce nom")]
+    PlaylistExists,
     #[error("le contenu de ce fichier n’a pas encore été lu")]
     NotAnalyzed,
 }
@@ -72,6 +77,7 @@ impl Error {
             Self::NotFound => "not_found",
             Self::Invalid => "invalid",
             Self::ExclusionExists => "exclusion_exists",
+            Self::PlaylistExists => "playlist_exists",
             Self::NotAnalyzed => "not_analyzed",
         }
     }

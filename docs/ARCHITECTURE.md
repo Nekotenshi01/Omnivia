@@ -58,7 +58,7 @@ Le dépôt `Nekotenshi01/Omnivia` contient un seul commit et deux fichiers : `RE
 
 ### 1.3 Hors périmètre proposé
 
-Albums virtuels, favoris-collections, listes de lecture enregistrées, synchronisation cloud, comptes, reconnaissance de visages ou d'objets, montage vidéo ou audio, conversion de formats, doublons « visuellement proches », lancement au démarrage de Windows, mise à jour automatique.
+Albums virtuels, favoris-collections, listes de lecture enregistrées (demandées ensuite, à l’étape 06), synchronisation cloud, comptes, reconnaissance de visages ou d'objets, montage vidéo ou audio, conversion de formats, doublons « visuellement proches », lancement au démarrage de Windows, mise à jour automatique.
 
 ---
 
@@ -118,7 +118,7 @@ Dépendances dans un seul sens : les modules techniques dépendent de `core`, ja
 2. **Fermer la fenêtre** : si une musique est chargée, l'application reste dans la zone de notification ; sinon elle quitte. « Quitter » reste toujours disponible dans le menu (à confirmer, Q9).
 3. **Instance unique** : un second lancement réaffiche la fenêtre.
 4. **Audio** : `MediaPlayer` de Windows recommandé (formats du système, touches multimédias intégrées). Alternative : `rodio`/`symphonia`. Le choix se tranche par le prototype de l'étape 02.
-5. **Vidéo** : lecture dans la WebView si le format est pris en charge, sinon miniature et « Ouvrir avec le lecteur par défaut ». Aucun FFmpeg embarqué en première version.
+5. **Vidéo** : lecture dans la WebView si le format est pris en charge, sinon miniature et « Ouvrir avec le lecteur par défaut ». Aucun FFmpeg embarqué en première version. *Étape 06, à la demande du propriétaire : un FFmpeg réduit au décodage audio (LGPL, programme séparé) convertit les pistes que Windows n’ouvre pas. La vidéo est inchangée.*
 6. **Miniatures** : fournies par Windows (shell) pour les vidéos, le HEIC et les autres formats du système.
 
 ---
