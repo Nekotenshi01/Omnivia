@@ -22,6 +22,8 @@
   un déplacement ou une modification par un autre logiciel pendant qu'Omnivia suit le fichier.
 - **Date retenue** : saisie dans Omnivia, puis date du fichier ou du nom (au choix), puis date de
   modification. La date de création est seulement affichée.
+- **Copies et noms.** La date lue dans un nom vaut pour toutes les copies du même contenu, et la
+  bibliothèque montre le nom qui porte cette date.
 - **Dates reconnues dans un nom** : `15.01.2010`, `2010-01-15`, `20100115`, avec l'heure en option.
 - **Corbeille.** Supprimer un emplacement exige une autre copie identique, relue au moment même.
   « Supprimer partout » est une action distincte.
@@ -42,6 +44,14 @@
   doublons.
 - La fiche affiche une image réduite (1024 px) ; la visionneuse viendra ensuite.
 
+## Résultat sous Windows, premier essai
+
+Windows 10.0.26300 : 54 tests réussis, 1 échec (homonyme non signalé selon l'ordre de parcours des
+dossiers). Essai manuel 6 en échec ; 7 non fait (dépend du 6) ; 11 non fait (pas de photo).
+Cause reproduite pour l'échec automatique, et pour un défaut qui explique probablement l'essai 6 :
+la copie renommée d'une image déjà connue ne donnait pas sa date. Les deux sont corrigés ;
+**à revérifier sous Windows.**
+
 ## Tests automatiques sous Windows
 
 Dans le paquet, double-cliquez `tester.cmd`, puis renvoyez `rapport-tests.txt`. Les essais créent
@@ -50,7 +60,8 @@ votre Corbeille. Le rapport peut contenir des chemins avec votre nom de compte W
 
 ## Essai manuel
 
-Utilisez des copies de fichiers, pas vos originaux.
+Utilisez des copies de fichiers, pas vos originaux. Le dossier `essai` du paquet contient des
+images fabriquées pour les essais 3, 6 et 11 : copiez-les dans un dossier analysé.
 
 | # | Action | Résultat attendu |
 |---|---|---|
@@ -59,12 +70,12 @@ Utilisez des copies de fichiers, pas vos originaux.
 | 3 | Copier `image1.png` en `image1-copie.png` | Un seul élément dans Images avec « 2 emplacements » ; un groupe dans Doublons |
 | 4 | Doublons : « Conserver », revenir par « Conservés », puis « Remettre à traiter » | Aucun fichier touché |
 | 5 | Doublons : corbeille sur la copie | Elle est dans la Corbeille Windows, l'original reste |
-| 6 | Créer `image.15.01.2010.png`, ouvrir sa fiche | Date du 15/01/2010, « Lue dans le nom » |
+| 6 | Copier `essai\image.15.01.2010.png`, ouvrir sa fiche | Date du 15/01/2010, « Lue dans le nom », « Utilisée » |
 | 7 | Couper la reconnaissance des dates dans Paramètres | La date du nom n'est plus utilisée |
 | 8 | Sur une photo JPEG : saisir un titre, « Enregistrer dans Omnivia » | « Dans le fichier : rien » reste affiché |
 | 9 | « Écrire dans le fichier », puis Propriétés > Détails dans l'Explorateur | Titre visible ; la date de création du fichier n'a pas changé |
 | 10 | Renommer un fichier depuis sa fiche | Nouveau nom dans l'Explorateur |
-| 11 | Ouvrir la fiche d'une photo de téléphone | EXIF affiché ; image dans le bon sens |
+| 11 | Ouvrir la fiche de `essai\photo-appareil.jpg` | Flèche vers le haut ; EXIF « Appareil Essai » ; date du 14/07/2018 |
 | 12 | Regarder les miniatures d'une vidéo et d'une photo HEIC | Miniature si Windows sait la produire |
 
 ## Adaptations d'interface à valider

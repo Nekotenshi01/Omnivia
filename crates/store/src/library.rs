@@ -123,6 +123,11 @@ pub struct FileRecord {
 /// (parent, nom, nombre de fichiers) de chaque dossier.
 pub(crate) type Folders = HashMap<i64, (Option<i64>, String, i64)>;
 
+/// La date lue dans un nom vaut pour toutes les copies du même contenu : celle
+/// du fichier `f` d’abord, sinon celle d’une autre copie.
+const NAME_DATE: &str = "COALESCE(f.filename_date, (SELECT MIN(s.filename_date) FROM files s
+     WHERE s.content_id = f.content_id AND s.state <> 'missing'))";
+
 const LOCAL: &str = "'%Y-%m-%d %H:%M:%S'";
 
 /// Expression SQL de la date retenue et de sa source, pour la ligne `f`, `c`, `a`.
@@ -162,9 +167,15 @@ impl Store {
     /// Bibliothèque générale d’un type de média, la plus récente d’abord.
     pub fn library(&self, media: Media, offset: i64, limit: i64) -> Result<Page> {
         let settings = self.settings()?;
-        let (date, source) = date_columns(&settings, "g.filename_date");
+        let (date, source) = date_columns(&settings, NAME_DATE);
+        // Parmi des copies, on montre celle dont le nom porte la date.
+        let shown = if settings.date_from_name {
+            "COALESCE(MIN(CASE WHEN f.filename_date IS NOT NULL THEN f.id END), MIN(f.id))"
+        } else {
+            "MIN(f.id)"
+        };
         let grouped = format!(
-            "SELECT MIN(f.id) AS rep, COUNT(*) AS copies, MAX(f.filename_date) AS filename_date
+            "SELECT {shown} AS rep, COUNT(*) AS copies
              FROM {FILES_WITH_ROOT} WHERE {VISIBLE} AND f.media = ?1
              GROUP BY COALESCE(f.content_id, -f.id)"
         );
@@ -281,11 +292,11 @@ impl Store {
     pub fn detail(&self, id: i64) -> Result<Detail> {
         let record = self.file(id)?;
         let settings = self.settings()?;
-        let (date, source) = date_columns(&settings, "f.filename_date");
+        let (date, source) = date_columns(&settings, NAME_DATE);
         let mut detail = self.0.query_row(
             &format!(
                 "SELECT f.display_name, c.width, c.height, c.duration_ms, a.title, a.author,
-                        a.description, a.comment, a.date, c.embedded_date, f.filename_date,
+                        a.description, a.comment, a.date, c.embedded_date, {NAME_DATE},
                         strftime({LOCAL}, f.modified_at / 1000000000, 'unixepoch', 'localtime'),
                         strftime({LOCAL}, f.created_at, 'unixepoch', 'localtime'),
                         {date}, {source}
@@ -337,9 +348,13 @@ impl Store {
         });
         if let Some(hash) = &record.hash {
             detail.homonyms = Self::mark_physical(self.locations(
-                "f.display_name = ?1 COLLATE NOCASE AND f.content_id IS NOT NULL
-                 AND f.content_id <> (SELECT id FROM contents WHERE hash = ?2)",
-                params![detail.name, hash],
+                // Un homonyme de l’une des copies suffit.
+                "f.display_name COLLATE NOCASE IN (
+                     SELECT s.display_name FROM files s JOIN contents k ON k.id = s.content_id
+                     WHERE k.hash = ?1 AND s.state <> 'missing')
+                 AND f.content_id IS NOT NULL
+                 AND f.content_id <> (SELECT id FROM contents WHERE hash = ?1)",
+                [hash],
             )?);
         }
         Ok(detail)

@@ -135,10 +135,39 @@ fn un_contenu_une_seule_fois_avec_tous_ses_emplacements() {
     let items = lab.images();
     assert_eq!(items.len(), 2);
     let twice = items.iter().find(|i| i.copies == 2).expect("groupe");
-    let detail = lab.store().detail(twice.id).expect("fiche");
-    assert_eq!(detail.locations.len(), 2);
-    assert!(detail.locations.iter().all(|l| !l.same_physical_file));
-    assert_eq!(detail.homonyms.len(), 1);
+    // Quel que soit l’emplacement affiché (l’ordre de parcours change d’un
+    // système à l’autre), l’homonyme est signalé.
+    for location in lab.store().detail(twice.id).expect("fiche").locations {
+        let detail = lab.store().detail(location.id).expect("fiche");
+        assert_eq!(detail.locations.len(), 2);
+        assert!(detail.locations.iter().all(|l| !l.same_physical_file));
+        assert_eq!(detail.homonyms.len(), 1, "{}", location.path);
+    }
+}
+
+#[test]
+fn la_date_d_un_nom_vaut_pour_toutes_les_copies() {
+    let lab = Lab::new("copie-datee");
+    lab.image("photo.png", 60);
+    lab.scan();
+    // Copie d’une image déjà connue, renommée avec une date.
+    let bytes = fs::read(lab.path("photo.png")).expect("lecture");
+    lab.write("image.15.01.2010.png", &bytes);
+    lab.scan();
+    let items = lab.images();
+    assert_eq!(items.len(), 1);
+    // La liste montre le nom qui porte la date.
+    assert_eq!(items[0].name, "image.15.01.2010.png");
+    assert_eq!(items[0].date, "2010-01-15");
+    for location in lab.store().detail(items[0].id).expect("fiche").locations {
+        let dates = lab.store().detail(location.id).expect("fiche").dates;
+        assert_eq!(
+            (dates.source.as_str(), dates.used.as_str()),
+            ("filename", "2010-01-15"),
+            "{}",
+            location.path
+        );
+    }
 }
 
 #[test]
