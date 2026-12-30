@@ -1,0 +1,151 @@
+//! Bibliothèque, fiche d’un média, couvertures, doublons et actions sur les
+//! fichiers. La page ne désigne les fichiers que par leur identifiant (SEC-02).
+
+use std::path::Path;
+
+use omnivia_core::media::Media;
+use omnivia_indexer::ops;
+use omnivia_media::{Fields, FileMetadata};
+use omnivia_store::{Annotation, Decision, Detail, DuplicateGroup, Page, Store};
+use serde::Serialize;
+use tauri::{AppHandle, Manager};
+
+use crate::{log, Library};
+
+/// Entrées affichées à chaque demande.
+const PAGE: i64 = 120;
+
+type Answer<T> = Result<T, &'static str>;
+
+/// Les actions lisent parfois de gros fichiers : elles s’exécutent hors du fil
+/// de l’interface, avec leur propre connexion.
+async fn work<T: Send + 'static>(
+    app: AppHandle,
+    action: impl FnOnce(&Store, &Path) -> ops::Result<T> + Send + 'static,
+) -> Answer<T> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let library = app.state::<Library>();
+        let database = library.database.as_ref().ok_or("database")?;
+        let store = Store::connect(database).map_err(|e| e.code())?;
+        let data = database.parent().ok_or("database")?;
+        action(&store, data).map_err(|error| {
+            log::write(&format!("action refusée : {}", error.code()));
+            error.code()
+        })
+    })
+    .await
+    .map_err(|_| "database")?
+}
+
+/// Envoi à la Corbeille de Windows. Ailleurs, refus : rien n’est jamais
+/// supprimé définitivement.
+fn trash(path: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        omnivia_platform::recycle::recycle(path).map_err(|e| e.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        // Seulement pour les essais, dans un programme de développement.
+        match std::env::var_os("OMNIVIA_TEST_TRASH").filter(|_| cfg!(debug_assertions)) {
+            Some(dir) => std::fs::rename(
+                path,
+                Path::new(&dir).join(path.file_name().unwrap_or_default()),
+            )
+            .map_err(|e| e.to_string()),
+            None => Err("la Corbeille n’est gérée que sous Windows".into()),
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn get_library(app: AppHandle, media: String, pages: i64) -> Answer<Page> {
+    let limit = pages.clamp(1, 1000) * PAGE;
+    work(app, move |store, _| {
+        Ok(store.library(Media::parse(&media), 0, limit)?)
+    })
+    .await
+}
+
+#[derive(Serialize)]
+pub struct MediaInfo {
+    detail: Detail,
+    /// Ce que le fichier contient réellement.
+    file: FileMetadata,
+    /// Pourquoi la lecture du fichier a échoué, le cas échéant.
+    file_error: Option<&'static str>,
+}
+
+#[tauri::command]
+pub async fn get_media(app: AppHandle, id: i64) -> Answer<MediaInfo> {
+    work(app, move |store, _| {
+        let detail = store.detail(id)?;
+        // Un fichier « en ligne uniquement » n’est jamais ouvert.
+        let read = if detail.state == "online" {
+            Ok(FileMetadata::default())
+        } else {
+            omnivia_media::read(&detail.path)
+        };
+        let file_error = read.as_ref().err().map(omnivia_media::Error::code);
+        Ok(MediaInfo {
+            detail,
+            file: read.unwrap_or_default(),
+            file_error,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn save_annotation(app: AppHandle, id: i64, annotation: Annotation) -> Answer<()> {
+    work(app, move |store, _| {
+        Ok(store.set_annotation(id, &annotation)?)
+    })
+    .await
+}
+
+/// Modifie le fichier ; renvoie les avertissements à montrer.
+#[tauri::command]
+pub async fn write_metadata(app: AppHandle, id: i64, changes: Fields) -> Answer<Vec<&'static str>> {
+    work(app, move |store, data| {
+        let written = ops::write_metadata(store, id, &changes, &data.join("sauvegardes"))?;
+        Ok(written.warnings)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn rename_file(app: AppHandle, id: i64, name: String) -> Answer<()> {
+    work(app, move |store, _| ops::rename(store, id, &name)).await
+}
+
+#[tauri::command]
+pub async fn set_cover(app: AppHandle, folder: i64, file: Option<i64>) -> Answer<()> {
+    work(app, move |store, _| Ok(store.set_cover(folder, file)?)).await
+}
+
+#[tauri::command]
+pub async fn get_duplicates(
+    app: AppHandle,
+    decision: Option<Decision>,
+) -> Answer<Vec<DuplicateGroup>> {
+    work(app, move |store, _| Ok(store.duplicates(decision, 200)?)).await
+}
+
+#[tauri::command]
+pub async fn set_decision(app: AppHandle, id: i64, decision: Option<Decision>) -> Answer<()> {
+    work(app, move |store, _| Ok(store.set_decision(id, decision)?)).await
+}
+
+#[tauri::command]
+pub async fn trash_location(app: AppHandle, id: i64) -> Answer<()> {
+    work(app, move |store, _| ops::trash_location(store, id, &trash)).await
+}
+
+#[tauri::command]
+pub async fn trash_everywhere(app: AppHandle, id: i64, expected: usize) -> Answer<usize> {
+    work(app, move |store, _| {
+        ops::trash_everywhere(store, id, expected, &trash)
+    })
+    .await
+}

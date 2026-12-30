@@ -12,8 +12,12 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 omnivia-core = { path = "../crates/core" }
 omnivia-indexer = { path = "../crates/indexer" }
+omnivia-media = { path = "../crates/media" }
 omnivia-store = { path = "../crates/store" }
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = ["custom-protocol"] }
 tauri-plugin-dialog = { version = "2", default-features = false, features = ["gtk3"] }
 tauri-plugin-single-instance = "2"
+
+[target.'cfg(windows)'.dependencies]
+omnivia-platform = { path = "../crates/platform" }

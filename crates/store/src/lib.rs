@@ -1,9 +1,13 @@
 //! Persistance SQLite. Seul module qui écrit des requêtes (ARC-07).
 
 mod index;
+mod library;
 mod paths;
 
 pub use index::{Album, AlbumFile, AlbumFolder, Found, Known, Metadata, Pending, Problem, Summary};
+pub use library::{
+    Annotation, Dates, Decision, Detail, DuplicateGroup, FileRecord, Item, Location, Page,
+};
 
 use std::path::{Path, PathBuf};
 
@@ -18,6 +22,7 @@ use serde::Serialize;
 const SCHEMA: &[M<'static>] = &[
     M::up(include_str!("schema_v1.sql")),
     M::up(include_str!("schema_v2.sql")),
+    M::up(include_str!("schema_v3.sql")),
 ];
 const SETTINGS_KEY: &str = "app";
 
@@ -45,6 +50,8 @@ pub enum Error {
     Invalid,
     #[error("cette exclusion existe déjà")]
     ExclusionExists,
+    #[error("le contenu de ce fichier n’a pas encore été lu")]
+    NotAnalyzed,
 }
 
 impl Error {
@@ -62,6 +69,7 @@ impl Error {
             Self::NotFound => "not_found",
             Self::Invalid => "invalid",
             Self::ExclusionExists => "exclusion_exists",
+            Self::NotAnalyzed => "not_analyzed",
         }
     }
 }
@@ -136,6 +144,19 @@ impl Store {
         // Suffisant avec WAL : au pire, le dernier lot est refait après une coupure.
         db.pragma_update(None, "synchronous", "NORMAL")?;
         migrate(&mut db, file, SCHEMA)?;
+        let store = Self(db);
+        store.fill_filename_dates()?;
+        Ok(store)
+    }
+
+    /// Connexion supplémentaire à une base déjà ouverte et contrôlée par [`open`].
+    ///
+    /// [`open`]: Store::open
+    pub fn connect(file: &Path) -> Result<Self> {
+        let db = Connection::open(file)?;
+        db.busy_timeout(std::time::Duration::from_secs(5))?;
+        db.pragma_update(None, "foreign_keys", true)?;
+        db.pragma_update(None, "synchronous", "NORMAL")?;
         Ok(Self(db))
     }
 

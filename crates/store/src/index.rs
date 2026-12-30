@@ -78,6 +78,8 @@ pub struct AlbumFolder {
     pub name: String,
     /// Fichiers visibles, sous-dossiers compris.
     pub count: i64,
+    /// Image de couverture : identifiant et date (pour la miniature).
+    pub cover: Option<(i64, i64)>,
 }
 
 #[derive(Debug, Serialize)]
@@ -99,6 +101,8 @@ pub struct Album {
     pub folders: Vec<AlbumFolder>,
     pub files: Vec<AlbumFile>,
     pub total_files: i64,
+    /// Couverture choisie à la main pour le dossier affiché.
+    pub custom_cover: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -108,8 +112,8 @@ pub struct Problem {
     pub code: String,
 }
 
-const VISIBLE: &str = "f.state <> 'missing' AND r.enabled = 1";
-const FILES_WITH_ROOT: &str = "files f JOIN folders d ON d.id = f.folder_id \
+pub(crate) const VISIBLE: &str = "f.state <> 'missing' AND r.enabled = 1";
+pub(crate) const FILES_WITH_ROOT: &str = "files f JOIN folders d ON d.id = f.folder_id \
                                JOIN roots r ON r.id = d.root_id";
 
 fn key_bytes(name: &std::ffi::OsStr) -> Vec<u8> {
@@ -225,8 +229,8 @@ impl Store {
         self.0
             .prepare_cached(
                 "INSERT INTO files (folder_id, name, display_name, extension, media, size,
-                                    modified_at, created_at, ntfs_id, state)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                                    modified_at, created_at, ntfs_id, state, filename_date)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             )?
             .execute(params![
                 folder,
@@ -239,8 +243,37 @@ impl Store {
                 file.created_at,
                 file.identity,
                 if file.online { "online" } else { "present" },
+                omnivia_core::date::from_file_name(&file.name.to_string_lossy()),
             ])?;
         Ok(())
+    }
+
+    /// Les bases d’avant l’étape 04 n’ont pas lu les dates des noms.
+    pub(crate) fn fill_filename_dates(&self) -> Result<()> {
+        let done: bool = self.0.query_row(
+            "SELECT EXISTS (SELECT 1 FROM settings WHERE key = 'filename_dates')",
+            [],
+            |r| r.get(0),
+        )?;
+        if done {
+            return Ok(());
+        }
+        let names: Vec<(i64, String)> = {
+            let mut statement = self.0.prepare("SELECT id, display_name FROM files")?;
+            let rows = statement.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        self.begin()?;
+        for (id, name) in names {
+            self.0
+                .prepare_cached("UPDATE files SET filename_date = ?2 WHERE id = ?1")?
+                .execute(params![id, omnivia_core::date::from_file_name(&name)])?;
+        }
+        self.0.execute(
+            "INSERT INTO settings (key, value) VALUES ('filename_dates', '1')",
+            [],
+        )?;
+        self.commit()
     }
 
     /// Le contenu a changé : il sera relu.
@@ -248,7 +281,11 @@ impl Store {
         self.0
             .prepare_cached(
                 "UPDATE files SET size = ?2, modified_at = ?3, created_at = ?4, ntfs_id = ?5,
-                        state = ?6, content_id = NULL, error = NULL, missing_run = NULL
+                        state = ?6, error = NULL, missing_run = NULL,
+                        previous_hash = COALESCE(
+                            (SELECT hash FROM contents WHERE id = files.content_id),
+                            previous_hash),
+                        content_id = NULL
                  WHERE id = ?1",
             )?
             .execute(params![
@@ -358,14 +395,29 @@ impl Store {
                 ))
             },
         )?;
+        let filename_date = omnivia_core::date::from_file_name(&l.2);
         self.0.execute("DELETE FROM files WHERE id = ?1", [new])?;
         self.0.execute(
             "UPDATE files SET folder_id = ?2, name = ?3, display_name = ?4, extension = ?5,
                     media = ?6, size = ?7, modified_at = ?8, created_at = ?9, ntfs_id = ?10,
                     state = ?11, content_id = COALESCE(?12, content_id),
-                    error = NULL, missing_run = NULL
+                    error = NULL, missing_run = NULL, filename_date = ?13
              WHERE id = ?1",
-            params![old, l.0, l.1, l.2, l.3, l.4, l.5, l.6, l.7, l.8, l.9, l.10],
+            params![
+                old,
+                l.0,
+                l.1,
+                l.2,
+                l.3,
+                l.4,
+                l.5,
+                l.6,
+                l.7,
+                l.8,
+                l.9,
+                l.10,
+                filename_date
+            ],
         )?;
         Ok(())
     }
@@ -511,8 +563,17 @@ impl Store {
                 ],
                 |row| row.get(0),
             )?;
+        let previous: Option<Vec<u8>> = self
+            .0
+            .prepare_cached("SELECT previous_hash FROM files WHERE id = ?1")?
+            .query_row([file.id], |row| row.get(0))?;
+        if let Some(previous) = previous.filter(|p| p != hash) {
+            self.carry_annotation(&previous, hash)?;
+        }
         self.0
-            .prepare_cached("UPDATE files SET content_id = ?2, error = NULL WHERE id = ?1")?
+            .prepare_cached(
+                "UPDATE files SET content_id = ?2, error = NULL, previous_hash = NULL WHERE id = ?1",
+            )?
             .execute(params![file.id, content])?;
         let gone: Option<i64> = self
             .0
@@ -595,6 +656,8 @@ impl Store {
                 statement.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?))))?;
             rows.collect::<rusqlite::Result<_>>()?
         };
+        let covers = self.covers(&folders)?;
+        let custom_cover = folder.is_some_and(|id| covers.get(&id).is_some_and(|c| c.2));
         let direct: Vec<(Option<i64>, i64)> = folders
             .values()
             .filter(|(_, _, count)| *count > 0)
@@ -613,9 +676,10 @@ impl Store {
                 id: *id,
                 name: name.clone(),
                 count: *count,
+                cover: covers.get(id).map(|c| (c.0, c.1)),
             })
             .collect();
-        children.sort_by_cached_key(|f| (f.name.to_lowercase(), f.id));
+        children.sort_by_cached_key(|f| (omnivia_core::text::sort_key(&f.name), f.id));
 
         let mut trail = Vec::new();
         let mut current = folder;
@@ -661,6 +725,7 @@ impl Store {
             folders: children,
             files,
             total_files,
+            custom_cover,
         })
     }
 

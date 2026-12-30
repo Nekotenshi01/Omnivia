@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use omnivia_platform::{recycle, thumbs, Error};
+use omnivia_platform::{fsops, recycle, thumbs, Error};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("omnivia-test-{}-{name}", std::process::id()));
@@ -62,4 +62,35 @@ fn miniature_d_une_image_bmp() {
     fs::write(&file, bmp).expect("image de test");
     let found = thumbs::has_thumbnail(&file).expect("appel au shell");
     println!("::notice title=Miniature BMP::{found}");
+    let (width, height, data) = thumbs::rgba(&file, 64).expect("pixels de la miniature");
+    assert_eq!(data.len(), (width * height * 4) as usize);
+    // Gris uni : les trois composantes restent égales.
+    assert!(data[0].abs_diff(data[2]) < 8);
+}
+
+#[test]
+fn remplacement_et_renommage_sans_ecrasement() {
+    let dir = scratch("fsops");
+    let (target, new, other) = (
+        dir.join("été.txt"),
+        dir.join(".omnivia-tmp.txt"),
+        dir.join("autre.txt"),
+    );
+    fs::write(&target, b"ancien").expect("fichier");
+    let created = fs::metadata(&target)
+        .and_then(|m| m.created())
+        .expect("date");
+    fs::write(&new, b"nouveau").expect("fichier");
+    fsops::replace(&target, &new).expect("remplacement");
+    assert_eq!(fs::read(&target).expect("lecture"), b"nouveau");
+    assert!(!new.exists());
+    let after = fs::metadata(&target)
+        .and_then(|m| m.created())
+        .expect("date");
+    assert_eq!(after, created, "date de création conservée");
+
+    fs::write(&other, b"autre").expect("fichier");
+    assert!(fsops::rename_new(&target, &other).is_err());
+    assert_eq!(fs::read(&other).expect("intact"), b"autre");
+    fsops::rename_new(&target, &dir.join("Été.txt")).expect("changement de casse");
 }

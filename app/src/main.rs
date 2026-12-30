@@ -3,6 +3,8 @@
 
 mod commands;
 mod log;
+mod organize;
+mod thumbs;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -16,6 +18,8 @@ pub struct Library {
     pub store: Mutex<Result<Store, &'static str>>,
     /// Absent si la base ne s’ouvre pas.
     pub indexer: Option<Indexer>,
+    /// Chemin de la base ouverte, pour les connexions des actions et miniatures.
+    pub database: Option<PathBuf>,
 }
 
 /// Dossier des données de l’application, hors du dossier d’installation (DSK-01).
@@ -55,15 +59,20 @@ fn open_library(app: &tauri::App) -> Result<Store, &'static str> {
 /// Ouvre la base puis lance l’analyse en arrière-plan.
 fn library(app: &tauri::App) -> Library {
     let store = open_library(app);
-    let indexer = store.as_ref().ok().and_then(|_| {
-        let dir = data_dir(app).ok()?;
-        Indexer::start(&dir.join("omnivia.sqlite"))
+    let database = store
+        .as_ref()
+        .ok()
+        .and_then(|_| data_dir(app).ok())
+        .map(|dir| dir.join("omnivia.sqlite"));
+    let indexer = database.as_ref().and_then(|database| {
+        Indexer::start(database)
             .map_err(|error| log::write(&format!("analyse non démarrée : {error}")))
             .ok()
     });
     Library {
         store: Mutex::new(store),
         indexer,
+        database,
     }
 }
 
@@ -77,8 +86,16 @@ fn run() -> tauri::Result<()> {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .register_asynchronous_uri_scheme_protocol("thumb", |context, request, responder| {
+            context
+                .app_handle()
+                .state::<thumbs::Thumbnails>()
+                .request(request.uri().path(), responder);
+        })
         .setup(|app| {
-            app.manage(library(app));
+            let library = library(app);
+            app.manage(thumbs::Thumbnails::start(library.database.clone()));
+            app.manage(library);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -95,6 +112,16 @@ fn run() -> tauri::Result<()> {
             commands::cancel_analysis,
             commands::get_album,
             commands::get_problems,
+            organize::get_library,
+            organize::get_media,
+            organize::save_annotation,
+            organize::write_metadata,
+            organize::rename_file,
+            organize::set_cover,
+            organize::get_duplicates,
+            organize::set_decision,
+            organize::trash_location,
+            organize::trash_everywhere,
         ])
         .run(tauri::generate_context!())
 }

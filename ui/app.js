@@ -1,15 +1,17 @@
 // Point d’entrée : navigation, chargement de l’état et enregistrement des réglages.
 import { el, icon } from './components/dom.js';
-import { errorBanner, loading } from './components/states.js';
+import { banner, errorBanner, loading } from './components/states.js';
 import { setLanguage, t } from './i18n.js';
 import home from './views/home.js';
 import { images, music, videos } from './views/library.js';
 import albums from './views/albums.js';
 import { favorites, recent, search } from './views/placeholders.js';
+import duplicates from './views/duplicates.js';
+import media from './views/media.js';
 import { buildSettings, fillSettings } from './views/settings.js';
 
 const settingsView = { id: 'settings', icon: 'sliders' };
-const VIEWS = [home, images, videos, music, albums, favorites, recent, search, settingsView];
+const VIEWS = [home, images, videos, music, albums, duplicates, favorites, recent, search, settingsView];
 
 const $ = (id) => document.getElementById(id);
 const invoke = (command, args) => window.__TAURI__.core.invoke(command, args);
@@ -17,8 +19,11 @@ const invoke = (command, args) => window.__TAURI__.core.invoke(command, args);
 let state = null;
 let index = null;
 let current = home;
+// Fiche ouverte par-dessus la vue courante : { id, album } ou null.
+let detail = null;
 
-const context = () => ({ state, index, navigate, invoke, actions });
+const thumb = (id, size, version) => window.__TAURI__.core.convertFileSrc(`${id}-${size}-${version}`, 'thumb');
+const context = () => ({ state, index, navigate, invoke, actions, thumb, detail, openMedia, closeMedia });
 
 // --- Navigation -------------------------------------------------------------
 
@@ -45,20 +50,34 @@ function translateChrome() {
 function render() {
   $('title').textContent = t(`nav.${current.id}`);
   $('subtitle').textContent = t(`${current.id}.subtitle`);
-  const inSettings = current === settingsView;
+  const inSettings = current === settingsView && !detail;
   $('settings').hidden = !inSettings || !state;
   $('view').hidden = inSettings && !!state;
   if (!state) return;
   if (inSettings) {
     fillSettings(state, actions);
   } else {
-    $('view').replaceChildren(...current.render(context()));
+    $('view').replaceChildren(...(detail ? media : current).render(context()));
   }
   // Le design system repositionne ses rectangles glissants au redimensionnement.
   window.dispatchEvent(new Event('resize'));
 }
 
+function openMedia(id, album = null) {
+  detail = { id, album };
+  $('banner').replaceChildren();
+  render();
+  $('pane').scrollTop = 0;
+}
+
+function closeMedia() {
+  detail = null;
+  $('banner').replaceChildren();
+  render();
+}
+
 function navigate(id) {
+  detail = null;
   current = VIEWS.find((view) => view.id === id) ?? home;
   $('nav').querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('is-active', item.dataset.viewId === current.id));
   $('banner').replaceChildren();
@@ -68,6 +87,8 @@ function navigate(id) {
 }
 
 // --- Actions ------------------------------------------------------------------
+
+let onConfirm = null;
 
 const showError = (code, retry) => $('banner').replaceChildren(errorBanner(t(`error.${code}`), retry));
 
@@ -94,13 +115,38 @@ const actions = {
     }
     await refreshIndex();
   },
-  confirmRemoval(root) {
-    $('confirm-title').textContent = t('confirm.rootTitle');
-    $('confirm-text').textContent = t('confirm.rootText', { name: root.display });
-    $('confirm-ok').dataset.id = root.id;
+  confirm({ title, text, ok, run, safe = false }) {
+    $('confirm-title').textContent = title;
+    $('confirm-text').textContent = text;
+    $('confirm-ok').textContent = ok;
+    $('confirm-ok').className = safe ? 'btn primary' : 'btn danger';
+    onConfirm = run;
     window.DSModal.open('confirm');
     // Le choix sans conséquence reçoit le focus.
     document.querySelector('#confirm [data-close]').focus();
+  },
+  confirmRemoval(root) {
+    actions.confirm({
+      title: t('confirm.rootTitle'),
+      text: t('confirm.rootText', { name: root.display }),
+      ok: t('action.remove'),
+      run: () => actions.run('remove_root', { id: root.id }),
+    });
+  },
+  /** Commande sans nouvel état : retourne sa réponse, ou undefined en cas d’échec. */
+  async call(command, args) {
+    $('banner').replaceChildren();
+    try {
+      return (await invoke(command, args)) ?? null;
+    } catch (code) {
+      showError(String(code));
+      $('pane').scrollTop = 0;
+      return undefined;
+    }
+  },
+  notify(text) {
+    $('banner').replaceChildren(banner('success', text));
+    $('pane').scrollTop = 0;
   },
 };
 
@@ -128,7 +174,7 @@ function applyLanguage(language) {
   document.querySelectorAll('[data-lang-set]').forEach((button) => button.classList.toggle('is-active', button.dataset.langSet === language));
 }
 
-function bindSettings({ motion }) {
+function bindSettings({ motion, dateFromName }) {
   document.querySelectorAll('[data-theme-set]').forEach((button) => button.addEventListener('click', () => saveSettings({ theme: button.dataset.themeSet })));
   document.querySelectorAll('[data-style-set]').forEach((button) => button.addEventListener('click', () => saveSettings({ style: button.dataset.styleSet })));
   document.querySelectorAll('.swatch').forEach((swatch) => swatch.addEventListener('click', () => saveSettings({ accentHue: Number(swatch.dataset.hue) })));
@@ -137,6 +183,8 @@ function bindSettings({ motion }) {
     saveSettings({ language: button.dataset.langSet });
     render();
   }));
+  document.querySelectorAll('[data-priority-set]').forEach((button) => button.addEventListener('click', () => saveSettings({ datePriority: button.dataset.prioritySet })));
+  dateFromName.addEventListener('click', () => saveSettings({ dateFromName: dateFromName.classList.contains('is-active') }));
   // Le design system bascule l’interrupteur ; on lit ensuite son état.
   motion.addEventListener('click', () => {
     const reducedMotion = motion.classList.contains('is-active');
@@ -154,7 +202,7 @@ async function refreshIndex() {
   clearTimeout(timer);
   try {
     index = await invoke('get_index');
-    if (state) current.update?.(context());
+    if (state && !detail) current.update?.(context());
   } catch (code) {
     index = null;
   }
@@ -192,7 +240,7 @@ document.addEventListener('DOMContentLoaded', () => {
     window.DS.setTheme(theme);
     saveSettings({ theme });
   });
-  $('confirm-ok').addEventListener('click', () => actions.run('remove_root', { id: Number($('confirm-ok').dataset.id) }));
+  $('confirm-ok').addEventListener('click', () => onConfirm?.());
   applyLanguage('fr');
   render();
   load();

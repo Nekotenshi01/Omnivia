@@ -4,6 +4,7 @@
 mod engine;
 mod fsinfo;
 mod meta;
+pub mod ops;
 mod service;
 
 pub use engine::{Engine, Report, Scope};

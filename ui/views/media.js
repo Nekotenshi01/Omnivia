@@ -1,0 +1,172 @@
+// Fiche d’un média. « Dans Omnivia » (base) et « dans le fichier » restent distincts.
+import { el, icon } from '../components/dom.js';
+import { mediaDate, size } from '../components/format.js';
+import { banner, loading } from '../components/states.js';
+import { ICONS, picture } from '../components/tiles.js';
+import { t } from '../i18n.js';
+import { confirmEverywhere, confirmLocation } from './trash.js';
+
+const FIELDS = ['title', 'author', 'description', 'comment', 'date'];
+const GROUPS = ['exif', 'iptc', 'xmp', 'audio'];
+
+let host = null;
+
+async function load(context) {
+  const target = host;
+  const info = await context.actions.call('get_media', { id: context.detail.id });
+  if (target !== host) return;
+  if (!info) { target.replaceChildren(back(context)); return; }
+  target.replaceChildren(...content(context, info));
+}
+
+const back = (context) => el('div', { class: 'actions' },
+  el('button', { type: 'button', class: 'btn', id: 'back', onclick: context.closeMedia }, t('action.back')));
+
+const card = (title, ...children) => el('section', { class: 'card' }, el('h2', {}, title), ...children);
+
+function content(context, { detail, file, file_error: fileError }) {
+  const { actions } = context;
+  const reload = () => load(context);
+  const inputs = {};
+  const rows = FIELDS.map((field) => {
+    const long = field === 'description' || field === 'comment';
+    const input = el(long ? 'textarea' : 'input', { id: `field-${field}`, maxLength: 4000 });
+    if (!long) input.type = 'text';
+    input.value = detail.annotation[field] ?? '';
+    if (field === 'date') input.placeholder = t('media.dateFormat');
+    input.disabled = !detail.analyzed;
+    inputs[field] = input;
+    const inFile = file.fields[field];
+    return el('label', { class: 'field' },
+      el('span', {}, t(`field.${field}`)),
+      input,
+      el('small', { class: 'meta', 'data-in-file': field }, inFile
+        ? t('media.inFile', { value: field === 'date' ? mediaDate(inFile) : inFile })
+        : t('media.notInFile')));
+  });
+  const values = () => Object.fromEntries(FIELDS.map((field) => [field, inputs[field].value.trim() || null]));
+
+  const save = async () => {
+    if (await actions.call('save_annotation', { id: detail.id, annotation: values() }) === undefined) return;
+    await reload();
+    actions.notify(t('media.saved'));
+  };
+
+  const writeToFile = () => {
+    const changes = {};
+    for (const [field, value] of Object.entries(values())) {
+      if (value && value !== file.fields[field] && file.writable.includes(field)) changes[field] = value;
+    }
+    const names = Object.keys(changes);
+    if (!names.length) { actions.notify(t('media.nothingToWrite')); return; }
+    actions.confirm({
+      title: t('confirm.writeTitle'),
+      text: `${t('confirm.writeText', { name: detail.name })}\n${names.map((field) => t('confirm.change', {
+        field: t(`field.${field}`), before: file.fields[field] ?? t('media.empty'), after: changes[field],
+      })).join('\n')}`,
+      ok: t('media.write'),
+      safe: true,
+      run: async () => {
+        const warnings = await actions.call('write_metadata', { id: detail.id, changes });
+        if (warnings === undefined) return;
+        await reload();
+        actions.notify([t('media.written'), ...(warnings ?? []).map((w) => t(`warning.${w}`))].join(' '));
+      },
+    });
+  };
+
+  const { dates } = detail;
+  const sources = ['user', 'embedded', 'filename', 'modified', 'created']
+    .filter((source) => dates[source])
+    .map((source) => el('li', {},
+      el('span', { class: 'grow' }, t(`source.${source}`), el('small', {}, mediaDate(dates[source]))),
+      source === dates.source && el('span', { class: 'badge is-success' }, icon('check'), t('media.used')),
+      source === 'filename' && detail.analyzed && el('button', { type: 'button', class: 'btn', id: 'propose-date', onclick: () => { inputs.date.value = dates.filename; inputs.date.focus(); } }, t('media.useNameDate'))));
+
+  const name = el('input', { type: 'text', id: 'new-name', maxLength: 255, autocomplete: 'off' });
+  name.value = detail.name;
+  const rename = el('form', {
+    class: 'add-row',
+    onsubmit: (event) => {
+      event.preventDefault();
+      const next = name.value.trim();
+      if (!next || next === detail.name) return;
+      actions.confirm({
+        title: t('confirm.renameTitle'),
+        text: t('confirm.renameText', { before: detail.name, after: next }),
+        ok: t('media.rename'),
+        safe: true,
+        run: async () => {
+          if (await actions.call('rename_file', { id: detail.id, name: next }) === undefined) return;
+          await reload();
+          actions.notify(t('media.renamed'));
+        },
+      });
+    },
+  },
+  el('label', { class: 'field' }, el('span', {}, t('field.name')), name),
+  el('button', { type: 'submit', class: 'btn' }, t('media.rename')));
+
+  const current = detail.locations.find((l) => l.id === detail.id);
+  const gone = (id) => () => (id === detail.id ? context.closeMedia() : reload());
+  const locationRow = (location, removable) => el('li', {},
+    icon('folder'),
+    el('span', { class: 'grow' }, location.path,
+      location.same_physical_file && el('small', {}, t('media.samePhysical'))),
+    removable && el('button', { type: 'button', class: 'btn icon-only', 'aria-label': `${t('media.trash')} : ${location.path}`, onclick: () => confirmLocation(context, location, gone(location.id)) }, icon('trash')));
+
+  const facts = [
+    size(detail.size),
+    detail.width && detail.height && `${detail.width} × ${detail.height}`,
+    detail.duration_ms && t('media.duration', { seconds: Math.round(detail.duration_ms / 1000) }),
+    current?.path,
+  ].filter(Boolean).join(' · ');
+
+  return [
+    back(context),
+    el('section', { class: 'card preview' },
+      el('h2', {}, detail.name),
+      el('p', { class: 'meta' }, facts),
+      picture(context, detail.media === 'audio' ? null : detail.id, detail.modified, ICONS[detail.media], 1024),
+      context.detail.album && detail.media === 'image' && el('div', { class: 'actions' }, el('button', {
+        type: 'button',
+        class: 'btn',
+        id: 'set-cover',
+        onclick: async () => {
+          if (await actions.call('set_cover', { folder: context.detail.album.id, file: detail.id }) !== undefined) actions.notify(t('media.coverSet'));
+        },
+      }, t('media.setCover', { name: context.detail.album.name })))),
+    card(t('media.information'),
+      el('p', { class: 'meta' }, t('media.informationHelp')),
+      !detail.analyzed && banner('warning', t('error.not_analyzed')),
+      fileError && banner('warning', t(`error.${fileError}`)),
+      ...rows,
+      el('div', { class: 'actions' },
+        el('button', { type: 'button', class: 'btn primary', id: 'save', disabled: !detail.analyzed, onclick: save }, t('media.save')),
+        el('button', { type: 'button', class: 'btn', id: 'write', disabled: !file.writable.length, onclick: writeToFile }, t('media.write'))),
+      !file.writable.length && el('p', { class: 'meta' }, t('media.readOnly'))),
+    card(t('media.dates'), el('ul', { class: 'list', id: 'dates' }, ...sources)),
+    card(t('field.name'), rename),
+    card(t('media.locations', { count: detail.locations.length }),
+      el('p', { class: 'meta' }, t(detail.locations.length > 1 ? 'media.sameContent' : 'media.singleCopy')),
+      el('ul', { class: 'list', id: 'locations' }, ...detail.locations.map((l) => locationRow(l, detail.locations.length > 1))),
+      el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn danger', id: 'trash-all', onclick: () => confirmEverywhere(context, detail.id, detail.locations, context.closeMedia) }, t('media.trashAll'))),
+      detail.homonyms.length > 0 && el('h3', {}, t('media.homonyms')),
+      detail.homonyms.length > 0 && el('ul', { class: 'list' }, ...detail.homonyms.map((l) => locationRow(l, false)))),
+    card(t('media.fileMetadata'),
+      file.tags.length
+        ? el('div', {}, ...GROUPS.filter((group) => file.tags.some((tag) => tag.group === group)).map((group) => el('details', { 'data-group': group },
+          el('summary', {}, t(`group.${group}`)),
+          el('ul', { class: 'list' }, ...file.tags.filter((tag) => tag.group === group).map((tag) => el('li', {},
+            el('span', { class: 'grow' }, tag.name, el('small', {}, tag.value))))))))
+        : el('p', { class: 'meta' }, t('media.noMetadata'))),
+  ];
+}
+
+export default {
+  render: (context) => {
+    host = el('div', { class: 'stack' }, loading());
+    load(context);
+    return [host];
+  },
+};
