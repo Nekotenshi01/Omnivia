@@ -1,0 +1,110 @@
+//! Commandes appelées par l’interface. Aucun chemin libre ne vient de la page :
+//! les dossiers sont choisis dans la boîte de dialogue du système (SEC-02).
+
+use omnivia_core::exclusion::ExclusionKind;
+use omnivia_core::settings::Settings;
+use omnivia_store::{Error, Exclusion, Root, Store};
+use serde::Serialize;
+use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
+
+use crate::{log, Library};
+
+#[derive(Serialize)]
+pub struct AppState {
+    version: &'static str,
+    settings: Settings,
+    roots: Vec<Root>,
+    exclusions: Vec<Exclusion>,
+}
+
+/// L’erreur renvoyée à la page est un code, traduit par elle.
+type Answer<T> = Result<T, &'static str>;
+
+fn with_store<T>(
+    library: &Library,
+    action: impl FnOnce(&Store) -> omnivia_store::Result<T>,
+) -> Answer<T> {
+    let guard = library.0.lock().map_err(|_| "database")?;
+    let store = guard.as_ref().map_err(|code| *code)?;
+    action(store).map_err(|error: Error| {
+        log::write(&error.to_string());
+        error.code()
+    })
+}
+
+fn snapshot(library: &Library) -> Answer<AppState> {
+    with_store(library, |store| {
+        Ok(AppState {
+            version: env!("CARGO_PKG_VERSION"),
+            settings: store.settings()?,
+            roots: store.roots()?,
+            exclusions: store.exclusions()?,
+        })
+    })
+}
+
+#[tauri::command]
+pub async fn get_state(library: State<'_, Library>) -> Answer<AppState> {
+    snapshot(&library)
+}
+
+#[tauri::command]
+pub async fn save_settings(library: State<'_, Library>, settings: Settings) -> Answer<()> {
+    with_store(&library, |store| store.save_settings(settings))
+}
+
+async fn pick_folder(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.dialog()
+        .file()
+        .blocking_pick_folder()
+        .and_then(|folder| folder.into_path().ok())
+}
+
+#[tauri::command]
+pub async fn add_root(app: AppHandle, library: State<'_, Library>) -> Answer<AppState> {
+    if let Some(path) = pick_folder(&app).await {
+        with_store(&library, |store| store.add_custom_root(&path))?;
+    }
+    snapshot(&library)
+}
+
+#[tauri::command]
+pub async fn set_root_enabled(
+    library: State<'_, Library>,
+    id: i64,
+    enabled: bool,
+) -> Answer<AppState> {
+    with_store(&library, |store| store.set_root_enabled(id, enabled))?;
+    snapshot(&library)
+}
+
+#[tauri::command]
+pub async fn remove_root(library: State<'_, Library>, id: i64) -> Answer<AppState> {
+    with_store(&library, |store| store.remove_root(id))?;
+    snapshot(&library)
+}
+
+#[tauri::command]
+pub async fn add_folder_exclusion(app: AppHandle, library: State<'_, Library>) -> Answer<AppState> {
+    if let Some(path) = pick_folder(&app).await {
+        with_store(&library, |store| store.add_folder_exclusion(&path))?;
+    }
+    snapshot(&library)
+}
+
+#[tauri::command]
+pub async fn add_exclusion(
+    library: State<'_, Library>,
+    kind: ExclusionKind,
+    value: String,
+) -> Answer<AppState> {
+    with_store(&library, |store| store.add_pattern_exclusion(kind, &value))?;
+    snapshot(&library)
+}
+
+#[tauri::command]
+pub async fn remove_exclusion(library: State<'_, Library>, id: i64) -> Answer<AppState> {
+    with_store(&library, |store| store.remove_exclusion(id))?;
+    snapshot(&library)
+}

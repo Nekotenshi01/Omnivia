@@ -1,5 +1,5 @@
 [package]
-name = "omnivia-proto"
+name = "omnivia"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,10 +10,9 @@ publish = false
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+omnivia-core = { path = "../crates/core" }
+omnivia-store = { path = "../crates/store" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-tauri = { version = "2", features = ["custom-protocol", "protocol-asset", "tray-icon"] }
-tauri-plugin-dialog = { version = "2", default-features = false }
-
-[target.'cfg(windows)'.dependencies]
-omnivia-platform = { path = "../crates/platform" }
+tauri = { version = "2", features = ["custom-protocol"] }
+tauri-plugin-dialog = { version = "2", default-features = false, features = ["gtk3"] }
+tauri-plugin-single-instance = "2"

@@ -1,104 +1,169 @@
-(() => {
-  'use strict';
-  const { invoke, convertFileSrc } = window.__TAURI__.core;
-  const $ = (id) => document.getElementById(id);
-  const IMAGES = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'avif', 'heic', 'tif', 'tiff'];
-  const VIDEOS = ['mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'wmv', 'mpg', 'mpeg'];
-  const CODECS = {
-    'MP4 H.264': 'video/mp4; codecs="avc1.64001f"',
-    'MP4 H.265 (HEVC)': 'video/mp4; codecs="hvc1.1.6.L93.B0"',
-    'MP4 AV1': 'video/mp4; codecs="av01.0.04M.08"',
-    'WebM VP9': 'video/webm; codecs="vp9"',
-    'MKV': 'video/x-matroska',
-    'AVI': 'video/x-msvideo',
-    'WMV': 'video/x-ms-wmv',
-    'MOV': 'video/quicktime',
-  };
+// Point d’entrée : navigation, chargement de l’état et enregistrement des réglages.
+import { el, icon } from './components/dom.js';
+import { errorBanner, loading } from './components/states.js';
+import { setLanguage, t } from './i18n.js';
+import home from './views/home.js';
+import { images, music, videos } from './views/library.js';
+import albums from './views/albums.js';
+import { favorites, recent, search } from './views/placeholders.js';
+import { buildSettings, fillSettings } from './views/settings.js';
 
-  const say = (text) => {
-    $('message').textContent = text;
-    $('message').hidden = !text;
-  };
+const settingsView = { id: 'settings', icon: 'sliders' };
+const VIEWS = [home, images, videos, music, albums, favorites, recent, search, settingsView];
 
-  const run = async (command) => {
-    say('');
+const $ = (id) => document.getElementById(id);
+const invoke = (command, args) => window.__TAURI__.core.invoke(command, args);
+
+let state = null;
+let current = home;
+
+// --- Navigation -------------------------------------------------------------
+
+// Construite avant DOMContentLoaded : le design system la prend en charge.
+$('nav').append(...VIEWS.map((view) => el(
+  'button',
+  { type: 'button', class: view === current ? 'nav-item is-active' : 'nav-item', 'data-view-id': view.id, 'data-tip': '' },
+  icon(view.icon),
+  el('span', { i18n: `nav.${view.id}` }),
+)));
+
+function translateChrome() {
+  $('nav').setAttribute('aria-label', t('nav.label'));
+  // En fenêtre étroite, seul l’icône reste visible : le nom doit rester annoncé.
+  $('theme-toggle').setAttribute('aria-label', t('theme.toggle'));
+  $('theme-toggle').dataset.tip = t('theme.toggle');
+  $('nav').querySelectorAll('.nav-item').forEach((item) => {
+    const label = t(`nav.${item.dataset.viewId}`);
+    item.dataset.tip = label;
+    item.setAttribute('aria-label', label);
+  });
+}
+
+function render() {
+  $('title').textContent = t(`nav.${current.id}`);
+  $('subtitle').textContent = t(`${current.id}.subtitle`);
+  const inSettings = current === settingsView;
+  $('settings').hidden = !inSettings || !state;
+  $('view').hidden = inSettings && !!state;
+  if (!state) return;
+  if (inSettings) {
+    fillSettings(state, actions);
+  } else {
+    $('view').replaceChildren(...current.render({ state, navigate }));
+  }
+  // Le design system repositionne ses rectangles glissants au redimensionnement.
+  window.dispatchEvent(new Event('resize'));
+}
+
+function navigate(id) {
+  current = VIEWS.find((view) => view.id === id) ?? home;
+  $('nav').querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('is-active', item.dataset.viewId === current.id));
+  $('banner').replaceChildren();
+  render();
+  document.querySelectorAll('.pane .stagger').forEach((node, index) => node.style.setProperty('--stagger-index', index));
+  $('pane').scrollTop = 0;
+}
+
+// --- Actions ------------------------------------------------------------------
+
+const showError = (code, retry) => $('banner').replaceChildren(errorBanner(t(`error.${code}`), retry));
+
+const actions = {
+  /** Exécute une commande qui renvoie le nouvel état. Retourne vrai en cas de succès. */
+  async run(command, args) {
+    $('banner').replaceChildren();
     try {
-      return await invoke(command);
-    } catch (error) {
-      say(String(error));
-      return undefined;
+      state = await invoke(command, args);
+      render();
+      return true;
+    } catch (code) {
+      showError(String(code));
+      render();
+      return false;
     }
-  };
+  },
+  confirmRemoval(root) {
+    $('confirm-title').textContent = t('confirm.rootTitle');
+    $('confirm-text').textContent = t('confirm.rootText', { name: root.display });
+    $('confirm-ok').dataset.id = root.id;
+    window.DSModal.open('confirm');
+    // Le choix sans conséquence reçoit le focus.
+    document.querySelector('#confirm [data-close]').focus();
+  },
+};
 
-  const verdict = (text) => { $('verdict').textContent = text; };
+async function saveSettings(changes) {
+  if (!state) return;
+  state.settings = { ...state.settings, ...changes };
+  try {
+    await invoke('save_settings', { settings: state.settings });
+  } catch (code) {
+    showError(String(code));
+  }
+}
 
-  const preview = (file) => {
-    const box = $('preview');
-    box.replaceChildren();
-    const extension = file.name.split('.').pop().toLowerCase();
-    const windows = file.thumbnail ? 'miniature Windows : oui' : 'miniature Windows : non';
-    const isImage = IMAGES.includes(extension);
-    if (!isImage && !VIDEOS.includes(extension)) {
-      verdict(`Ni image ni vidéo reconnue, ${windows}.`);
-      return;
-    }
-    const media = document.createElement(isImage ? 'img' : 'video');
-    const done = (ok) => verdict(`Aperçu dans la fenêtre : ${ok ? 'oui' : 'non'}, ${windows}.`);
-    media.addEventListener(isImage ? 'load' : 'loadedmetadata', () => {
-      // Une vidéo sans image décodable annonce une largeur nulle (son seul).
-      done(isImage || media.videoWidth > 0);
-    });
-    media.addEventListener('error', () => { media.remove(); done(false); });
-    if (isImage) media.alt = file.name;
-    else media.controls = true;
-    media.src = convertFileSrc(file.path);
-    box.append(media);
-  };
+function applySettings({ theme, style, accentHue, reducedMotion, language }) {
+  window.DS.setMotion(reducedMotion);
+  window.DS.setTheme(theme);
+  window.DS.setStyle(style);
+  window.DS.setHue(accentHue);
+  applyLanguage(language);
+}
 
-  const confirmRecycle = (asking) => {
-    $('recycle').hidden = asking;
-    $('confirm').hidden = !asking;
-    $('cancel').hidden = !asking;
-  };
+function applyLanguage(language) {
+  setLanguage(language);
+  translateChrome();
+  document.querySelectorAll('[data-lang-set]').forEach((button) => button.classList.toggle('is-active', button.dataset.langSet === language));
+}
 
-  $('choose').addEventListener('click', async () => {
-    const file = await run('choose_file');
-    if (!file) return;
-    confirmRecycle(false);
-    $('selected').textContent = file.path;
-    preview(file);
+function bindSettings({ motion }) {
+  document.querySelectorAll('[data-theme-set]').forEach((button) => button.addEventListener('click', () => saveSettings({ theme: button.dataset.themeSet })));
+  document.querySelectorAll('[data-style-set]').forEach((button) => button.addEventListener('click', () => saveSettings({ style: button.dataset.styleSet })));
+  document.querySelectorAll('.swatch').forEach((swatch) => swatch.addEventListener('click', () => saveSettings({ accentHue: Number(swatch.dataset.hue) })));
+  document.querySelectorAll('[data-lang-set]').forEach((button) => button.addEventListener('click', () => {
+    applyLanguage(button.dataset.langSet);
+    saveSettings({ language: button.dataset.langSet });
+    render();
+  }));
+  // Le design system bascule l’interrupteur ; on lit ensuite son état.
+  motion.addEventListener('click', () => {
+    const reducedMotion = motion.classList.contains('is-active');
+    window.DS.setMotion(reducedMotion);
+    saveSettings({ reducedMotion });
   });
-  $('play').addEventListener('click', () => run('audio_play'));
-  $('toggle').addEventListener('click', () => run('audio_toggle'));
-  $('share').addEventListener('click', () => run('share_selected'));
-  $('print').addEventListener('click', () => run('print_selected'));
-  $('recycle').addEventListener('click', () => confirmRecycle(true));
-  $('cancel').addEventListener('click', () => confirmRecycle(false));
-  $('confirm').addEventListener('click', async () => {
-    confirmRecycle(false);
-    $('preview').replaceChildren();
-    const result = await run('recycle_selected');
-    if (result === null) {
-      $('selected').textContent = 'Fichier envoyé à la Corbeille.';
-      verdict('Aucun fichier à tester.');
-    }
-  });
-  confirmRecycle(false);
+}
 
-  setInterval(async () => {
-    const audio = await invoke('audio_status').catch(() => null);
-    if (!audio) return;
-    $('audio').textContent = audio.playing
-      ? `Lecture : ${Math.floor(audio.position)} s.`
-      : 'À l’arrêt.';
-  }, 1000);
+// --- Démarrage ----------------------------------------------------------------
 
-  invoke('selftest_requested').then((requested) => {
-    if (!requested) return;
-    const probe = document.createElement('video');
-    const formats = Object.fromEntries(
-      Object.entries(CODECS).map(([name, type]) => [name, probe.canPlayType(type) || 'non']),
-    );
-    invoke('selftest_report', { formats });
+const controls = buildSettings($('settings'), actions);
+
+async function load() {
+  $('banner').replaceChildren();
+  $('view').replaceChildren(loading());
+  try {
+    state = await invoke('get_state');
+    applySettings(state.settings);
+    render();
+    // Repère pour les essais de bout en bout.
+    document.body.dataset.ready = 'true';
+  } catch (code) {
+    state = null;
+    $('view').replaceChildren();
+    showError(String(code), load);
+    render();
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  bindSettings(controls);
+  $('nav').querySelectorAll('.nav-item').forEach((item) => item.addEventListener('click', () => navigate(item.dataset.viewId)));
+  $('theme-toggle').addEventListener('click', () => {
+    const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    window.DS.setTheme(theme);
+    saveSettings({ theme });
   });
-})();
+  $('confirm-ok').addEventListener('click', () => actions.run('remove_root', { id: Number($('confirm-ok').dataset.id) }));
+  applyLanguage('fr');
+  render();
+  load();
+});

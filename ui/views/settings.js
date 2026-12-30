@@ -1,0 +1,94 @@
+// Paramètres. La structure est construite une seule fois pour que le design
+// system y attache ses comportements ; seules les valeurs et les listes changent.
+import { el, icon } from '../components/dom.js';
+import { t } from '../i18n.js';
+import { rootStatus, rootText } from './locations.js';
+
+const HUES = [268, 215, 172, 140, 38, 340];
+
+const segmented = (labelKey, attribute, options) => el('div', { class: 'setting-row' },
+  el('b', { i18n: labelKey }),
+  el('div', { class: 'segmented', role: 'group' }, ...options.map(([value, key, text]) => el(
+    'button', key ? { type: 'button', [attribute]: value, i18n: key } : { type: 'button', [attribute]: value }, ...(text ? [text] : []),
+  ))));
+
+const switchButton = (props) => el('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': 'false', ...props });
+
+export function buildSettings(host, actions) {
+  const motion = switchButton({ id: 'motion' });
+  const roots = el('ul', { class: 'list', id: 'roots' });
+  const exclusions = el('ul', { class: 'list', id: 'exclusions' });
+
+  const patternForm = (kind, key) => {
+    const input = el('input', { type: 'text', id: `add-${kind}`, maxLength: 255, autocomplete: 'off' });
+    return el('form', {
+      class: 'add-row',
+      onsubmit: async (event) => {
+        event.preventDefault();
+        if (await actions.run('add_exclusion', { kind, value: input.value })) input.value = '';
+      },
+    },
+    el('label', { class: 'field' }, el('span', { i18n: key }), input),
+    el('button', { type: 'submit', class: 'btn', i18n: 'action.add' }));
+  };
+
+  host.append(
+    el('section', { class: 'card stagger' },
+      el('h2', { i18n: 'settings.appearance' }),
+      segmented('settings.theme', 'data-theme-set', [['dark', 'settings.dark'], ['light', 'settings.light']]),
+      segmented('settings.style', 'data-style-set', [['graphite', null, 'Graphite'], ['verre', null, 'Verre']]),
+      el('div', { class: 'setting-row' },
+        el('b', { i18n: 'settings.accent' }),
+        el('div', { class: 'swatches' }, ...HUES.map((hue) => el('button', { type: 'button', class: 'swatch', 'data-hue': String(hue) })))),
+      el('div', { class: 'setting-row' }, el('b', { i18n: 'settings.motion' }), motion),
+      segmented('settings.language', 'data-lang-set', [['fr', null, 'Français'], ['en', null, 'English']])),
+    el('section', { class: 'card stagger' },
+      el('h2', { i18n: 'settings.locations' }),
+      el('p', { class: 'meta', i18n: 'settings.locationsHelp' }),
+      roots,
+      el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn primary', id: 'add-root', i18n: 'settings.addFolder', onclick: () => actions.run('add_root') }))),
+    el('section', { class: 'card stagger' },
+      el('h2', { i18n: 'settings.exclusions' }),
+      el('p', { class: 'meta', i18n: 'settings.exclusionsHelp' }),
+      exclusions,
+      el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn', i18n: 'settings.excludeFolder', onclick: () => actions.run('add_folder_exclusion') })),
+      patternForm('name', 'settings.excludeName'),
+      patternForm('extension', 'settings.excludeExtension')),
+    el('p', { class: 'meta', id: 'about' }),
+  );
+  return { motion };
+}
+
+export function fillSettings(state, actions) {
+  document.getElementById('motion').setAttribute('aria-label', t('settings.motion'));
+  document.getElementById('motion').setAttribute('aria-checked', String(state.settings.reducedMotion));
+  document.getElementById('motion').classList.toggle('is-active', state.settings.reducedMotion);
+  document.querySelectorAll('.swatch').forEach((swatch) => swatch.setAttribute('aria-label', t(`accent.${swatch.dataset.hue}`)));
+  document.getElementById('about').textContent = t('settings.about', { version: state.version });
+
+  document.getElementById('roots').replaceChildren(...state.roots.map((root) => {
+    const toggle = switchButton({
+      'aria-label': t('settings.enable', { name: root.display }),
+      onclick: () => actions.run('set_root_enabled', { id: root.id, enabled: !root.enabled }),
+    });
+    toggle.setAttribute('aria-checked', String(root.enabled));
+    toggle.classList.toggle('is-active', root.enabled);
+    const remove = root.origin === 'custom' && el('button', {
+      type: 'button',
+      class: 'btn icon-only',
+      'aria-label': `${t('action.remove')} : ${root.display}`,
+      onclick: () => actions.confirmRemoval(root),
+    }, icon('trash'));
+    return el('li', {}, icon('folder'), rootText(root), rootStatus(root), toggle, remove);
+  }));
+
+  const list = state.exclusions.map((exclusion) => el('li', {},
+    el('span', { class: 'grow' }, exclusion.value, el('small', {}, t(`kind.${exclusion.kind}`))),
+    el('button', {
+      type: 'button',
+      class: 'btn icon-only',
+      'aria-label': `${t('action.remove')} : ${exclusion.value}`,
+      onclick: () => actions.run('remove_exclusion', { id: exclusion.id }),
+    }, icon('trash'))));
+  document.getElementById('exclusions').replaceChildren(...(list.length ? list : [el('li', { class: 'meta' }, t('settings.noExclusion'))]));
+}

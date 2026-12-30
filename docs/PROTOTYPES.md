@@ -1,8 +1,8 @@
-# Étape 02 : essai des prototypes sur Windows 11
+# Essai des prototypes sur Windows 11
 
 ## Obtenir l’application
-1. Sur GitHub, ouvrir l’onglet **Actions**, puis la dernière exécution « Windows » réussie de la branche.
-2. En bas de la page, télécharger **omnivia-prototype-windows** et l’extraire.
+1. Sur GitHub, ouvrir l’onglet **Actions**, puis la dernière exécution « Vérification » réussie de la branche.
+2. En bas de la page, télécharger **omnivia-windows** et l’extraire.
 3. Lancer `omnivia-proto.exe`. Il n’est pas signé : SmartScreen peut avertir
    (« Informations complémentaires », puis « Exécuter quand même »). Aucune installation,
    aucun droit administrateur. WebView2 est déjà présent sur Windows 11.
