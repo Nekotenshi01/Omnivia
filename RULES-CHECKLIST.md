@@ -1,5 +1,5 @@
 # Checklist : Omnivia
-Date : 30/12/2026 · Portée : étape 04 (albums, métadonnées et doublons)
+Date : 30/12/2026 · Portée : étape 05 (visualisation et diaporama)
 
 ## 1. Profil
 Application de bureau Windows 11, niveau Complexe (L). Données personnelles locales. Aucun réseau. Utilisateur : le propriétaire, puis des proches. Interface en français. Skill `personal-ui-design-system` : disponible (chargé à l’étape 01).
@@ -7,16 +7,13 @@ Application de bureau Windows 11, niveau Complexe (L). Données personnelles loc
 ## 2. Critères (DEV-10)
 | Fonction | Critère | Résultat |
 |---|---|---|
-| Albums imbriqués | Parents, enfants, rien n’est déplacé | VÉRIFIÉ : cargo test et smoke.mjs sous Linux |
-| Bibliothèque | Un contenu une seule fois, tous ses emplacements, homonymes distincts | VÉRIFIÉ : cargo test et smoke.mjs sous Linux |
-| Dates | Nom reconnu, option, priorité, aucune valeur écrasée | VÉRIFIÉ : cargo test sous Linux |
-| Métadonnées | Lecture EXIF, IPTC, XMP ; écriture JPEG, PNG, audio ; image et autres données intactes | VÉRIFIÉ : cargo test omnivia-media sous Linux sur des fichiers créés par les essais (aucune photo d’appareil réel) |
-| Couvertures | Automatique, choisie, suit un dossier renommé | VÉRIFIÉ : cargo test sous Linux |
-| Doublons | Aucune décision automatique, jamais le dernier exemplaire | VÉRIFIÉ : cargo test et smoke.mjs sous Linux (Corbeille simulée) |
-| Windows : essais automatiques | Paquet tester.cmd | VÉRIFIÉ : rapport tester.cmd du propriétaire (Windows 10.0.26300), 56 réussis, 0 échec |
-| Windows : essai manuel | Tableau de docs/ETAPE-04.md | VÉRIFIÉ : essais déclarés tous réussis par le propriétaire |
+| Visionneuse | Navigation, plein écran, zoom, rotation d’affichage, informations, accès à l’album | NON VÉRIFIÉ : aperçu à valider avant l’interface |
+| Vidéo | Lecture, pause, arrêt, barre, volume, plein écran, reprise ; format illisible proposé au lecteur par défaut | NON VÉRIFIÉ : essai Windows |
+| Diaporama | Récursif au choix, ordre alphabétique, chronologique ou aléatoire | NON VÉRIFIÉ : à tester |
+| Formats | Liste demandée, limites de codecs indiquées | NON VÉRIFIÉ : essai Windows |
+| Miniatures | En cache, refaites si le fichier change | NON VÉRIFIÉ : à tester |
 
-Hors périmètre : visionneuse, lecteur, favoris, recherche, installateur.
+Hors périmètre : lecteur de musique (étape suivante), favoris, recherche, conversion de formats.
 
 ## 3. Risques (SEC-16)
 - Suppression définitive involontaire : REL-03, SEC-12.

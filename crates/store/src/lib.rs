@@ -3,11 +3,13 @@
 mod index;
 mod library;
 mod paths;
+mod viewing;
 
 pub use index::{Album, AlbumFile, AlbumFolder, Found, Known, Metadata, Pending, Problem, Summary};
 pub use library::{
     Annotation, Dates, Decision, Detail, DuplicateGroup, FileRecord, Item, Location, Page,
 };
+pub use viewing::{Order, Slide};
 
 use std::path::{Path, PathBuf};
 
@@ -23,6 +25,7 @@ const SCHEMA: &[M<'static>] = &[
     M::up(include_str!("schema_v1.sql")),
     M::up(include_str!("schema_v2.sql")),
     M::up(include_str!("schema_v3.sql")),
+    M::up(include_str!("schema_v4.sql")),
 ];
 const SETTINGS_KEY: &str = "app";
 

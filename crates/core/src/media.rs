@@ -13,7 +13,7 @@ pub enum Media {
 // « ts » est absent : ce serait aussi l’extension de fichiers de code (TypeScript).
 const IMAGES: &[&str] = &[
     "jpg", "jpeg", "png", "gif", "bmp", "webp", "tif", "tiff", "heic", "heif", "avif", "cr2",
-    "cr3", "nef", "arw", "dng", "orf", "rw2", "raf",
+    "cr3", "nef", "arw", "dng", "orf", "rw2", "raf", "svg",
 ];
 const VIDEOS: &[&str] = &[
     "mp4", "m4v", "mov", "avi", "mkv", "wmv", "webm", "mpg", "mpeg", "3gp", "mts", "m2ts",
