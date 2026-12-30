@@ -14,7 +14,7 @@ Application de bureau Windows 11, niveau Complexe (L). Données personnelles loc
 | Couvertures | Automatique, choisie, suit un dossier renommé | VÉRIFIÉ : cargo test sous Linux |
 | Doublons | Aucune décision automatique, jamais le dernier exemplaire | VÉRIFIÉ : cargo test et smoke.mjs sous Linux (Corbeille simulée) |
 | Windows : essais automatiques | Paquet tester.cmd | VÉRIFIÉ : rapport tester.cmd du propriétaire (Windows 10.0.26300), 56 réussis, 0 échec |
-| Windows : essai manuel | Tableau de docs/ETAPE-04.md | NON VÉRIFIÉ : essais 6 et 11 réussis ; 7 à faire ; autres essais non confirmés |
+| Windows : essai manuel | Tableau de docs/ETAPE-04.md | VÉRIFIÉ : essais déclarés tous réussis par le propriétaire |
 
 Hors périmètre : visionneuse, lecteur, favoris, recherche, installateur.
 
@@ -37,8 +37,8 @@ Hors périmètre : visionneuse, lecteur, favoris, recherche, installateur.
 | SEC-12 | DÉFAUT | oui | Suppression | Refus si la Corbeille n’est pas garantie | Test du partage réseau | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | SEC-16 | REQUIS | oui | Risques ci-dessous | Section Risques | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | REL-01 | REQUIS | oui | Appels Windows faillibles | Erreurs remontées à l’interface en français | cargo clippy, tests | VÉRIFIÉ : smoke.mjs (messages d’erreur), clippy |
-| REL-02 | REQUIS | oui | Fichiers personnels | Écriture sur copie vérifiée, original sauvegardé, aucun écrasement au renommage | cargo test | VÉRIFIÉ : cargo test sous Linux ; remplacement Windows : NON VÉRIFIÉ avant tester.cmd |
-| REL-03 | REQUIS | oui | Corbeille | Contrôle préalable et contrôle par le shell ; une autre copie exigée | Tests crates/platform et indexer | NON VÉRIFIÉ : à relancer avec tester.cmd (étape 04) |
+| REL-02 | REQUIS | oui | Fichiers personnels | Écriture sur copie vérifiée, original sauvegardé, aucun écrasement au renommage | cargo test | VÉRIFIÉ : cargo test sous Linux ; tester.cmd sous Windows (remplacement et renommage sans écrasement) |
+| REL-03 | REQUIS | oui | Corbeille | Contrôle préalable et contrôle par le shell ; une autre copie exigée | Tests crates/platform et indexer | VÉRIFIÉ : tester.cmd sous Windows (envoi à la Corbeille, partage réseau refusé) |
 | REL-11 | REQUIS | oui | Prototypes | Demande de l’étape 04, rien d’autre | Relecture | NON VÉRIFIÉ : relecture par le propriétaire |
 | REL-14 | DÉFAUT | oui | Résident en zone de notification | Menu Quitter | Essai manuel | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | DEV-03 | REQUIS | oui | Moteur d’analyse | Métadonnées, organisation et interface testées sur de vrais fichiers | cargo test, smoke.mjs, docs/ETAPE-04.md | VÉRIFIÉ : cargo test sous Linux (49 tests), smoke.mjs (52 contrôles) |
