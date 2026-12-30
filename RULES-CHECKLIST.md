@@ -7,11 +7,11 @@ Application de bureau Windows 11, niveau Complexe (L). Données personnelles loc
 ## 2. Critères (DEV-10)
 | Fonction | Critère | Résultat |
 |---|---|---|
-| Retouche | Recadrage, rotation, retournements, luminosité, contraste, saturation, température, exposition, netteté, redimensionnement, aperçu, export JPEG, PNG, WebP, TIFF, BMP ; original intact | NON VÉRIFIÉ : à développer |
-| Déplacement | Vers un album, entre albums, à la racine ; aucun écrasement ; autre disque : copie vérifiée puis Corbeille | NON VÉRIFIÉ : à développer |
-| Suppression | Retirer de l’album ou Corbeille, avec confirmation ; récupération depuis la Corbeille | NON VÉRIFIÉ : à développer |
-| Partage | LocalSend, Gmail, partage de Windows et de proximité ; aucun envoi annoncé comme réussi ; absence gérée | NON VÉRIFIÉ : à développer |
-| Impression | Imprimante, copies, format, orientation, ajustement, marges, aperçu, réglages du pilote ; erreurs et annulation | NON VÉRIFIÉ : à développer |
+| Retouche | Recadrage, rotation, retournements, luminosité, contraste, saturation, température, exposition, netteté, redimensionnement, aperçu, export JPEG, PNG, WebP, TIFF, BMP ; original intact | VÉRIFIÉ sous Linux : cargo test, smoke.mjs ; NON VÉRIFIÉ sous Windows : essais 1 et 2 |
+| Déplacement | Vers un album, entre albums, à la racine ; aucun écrasement ; autre disque : copie vérifiée puis Corbeille | VÉRIFIÉ sous Linux : cargo test, smoke.mjs ; NON VÉRIFIÉ sous Windows : essais 3 à 5 |
+| Suppression | Retirer de l’album ou Corbeille, avec confirmation ; récupération depuis la Corbeille | VÉRIFIÉ sous Linux (Corbeille simulée) : smoke.mjs ; NON VÉRIFIÉ : Corbeille et restauration, essai 6 |
+| Partage | LocalSend, Gmail, partage de Windows et de proximité ; aucun envoi annoncé comme réussi ; absence gérée | VÉRIFIÉ sous Linux (envoi remplacé par un journal d’essai) : smoke.mjs ; NON VÉRIFIÉ sous Windows : essais 8 à 10 |
+| Impression | Imprimante, copies, format, orientation, ajustement, marges, aperçu, réglages du pilote ; erreurs et annulation | Mise en page VÉRIFIÉE : cargo test, smoke.mjs ; NON VÉRIFIÉ : impression réelle, tester.cmd et essais 11 à 13 |
 
 Hors périmètre : étape 09 et suivantes, retouche des vidéos, écrasement de l’original, restauration depuis Omnivia (la Corbeille de Windows s’en charge).
 
@@ -38,10 +38,10 @@ Hors périmètre : étape 09 et suivantes, retouche des vidéos, écrasement de 
 | SEC-16 | REQUIS | oui | Risques ci-dessous | Section Risques | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | REL-01 | REQUIS | oui | Appels Windows faillibles | Erreurs remontées à l’interface en français | cargo clippy, tests | VÉRIFIÉ : smoke.mjs (messages d’erreur), clippy |
 | REL-02 | REQUIS | oui | Fichiers personnels | Écriture sur copie vérifiée, original sauvegardé, aucun écrasement au renommage | cargo test | VÉRIFIÉ : cargo test sous Linux ; tester.cmd sous Windows (remplacement et renommage sans écrasement) |
-| REL-03 | REQUIS | oui | Corbeille | Contrôle préalable et contrôle par le shell ; une autre copie exigée | Tests crates/platform et indexer | VÉRIFIÉ : tester.cmd sous Windows (envoi à la Corbeille, partage réseau refusé) |
+| REL-03 | REQUIS | oui | Corbeille | Contrôle préalable et contrôle par le shell ; une autre copie exigée | Tests crates/platform et indexer | VÉRIFIÉ à l’étape 06 : tester.cmd sous Windows (envoi à la Corbeille, partage réseau refusé) ; à rejouer pour les nouvelles actions |
 | REL-11 | REQUIS | oui | Prototypes | Demandes des étapes 07 et 08, rien d’autre | Relecture | NON VÉRIFIÉ : relecture par le propriétaire |
 | REL-14 | DÉFAUT | oui | Résident en zone de notification | Menu Quitter | Essai manuel | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
-| DEV-03 | REQUIS | oui | Moteur d’analyse | Métadonnées, organisation et interface testées sur de vrais fichiers | cargo test, smoke.mjs, docs/ETAPE-06.md | VÉRIFIÉ : cargo test sous Linux (62 tests), smoke.mjs (83 contrôles), tester.cmd sous Windows (68 tests et volume) |
+| DEV-03 | REQUIS | oui | Moteur d’analyse | Métadonnées, organisation et interface testées sur de vrais fichiers | cargo test, smoke.mjs, docs/ETAPE-07-08.md | VÉRIFIÉ : cargo test sous Linux (68 tests), smoke.mjs (101 contrôles) |
 | DEV-05 | REQUIS | oui | Objets COM et WinRT | Libération par Drop | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | DEV-09 | REQUIS | oui | Niveau Complexe (L) | Section Profil | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | DEV-10 | REQUIS | oui | Critères de l’étape 02 | Section Critères | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |

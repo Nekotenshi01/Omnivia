@@ -3,9 +3,11 @@
 Application Windows de gestion de photos, vidéos et musiques. Les albums sont les
 dossiers du disque, et rien n’est déplacé sans action de votre part.
 
-**État : lecteur musical (étape 06).** Les favoris et la recherche restent à développer.
+**État : retouche, gestion des fichiers, partage et impression (étapes 07 et 08).** Les favoris et la
+recherche restent à développer.
 
 - [Analyse et architecture](docs/ARCHITECTURE.md)
+- [Étapes 07 et 08 : retouche, fichiers, partage, impression et essais](docs/ETAPE-07-08.md)
 - [Étape 06 : lecteur musical, playlists, arrière-plan et essais](docs/ETAPE-06.md)
 - [Étape 05 : visionneuse, vidéo, diaporama, formats et essais](docs/ETAPE-05.md)
 - [Étape 04 : albums, métadonnées, doublons et essais](docs/ETAPE-04.md)
