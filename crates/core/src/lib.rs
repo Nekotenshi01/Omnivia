@@ -6,5 +6,6 @@ pub mod filename;
 pub mod location;
 pub mod matcher;
 pub mod media;
+pub mod queue;
 pub mod settings;
 pub mod text;

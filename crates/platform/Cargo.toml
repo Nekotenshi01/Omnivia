@@ -12,6 +12,7 @@ thiserror = "2"
 windows = { version = "0.61", features = [
   "Foundation",
   "Foundation_Collections",
+  "Media",
   "Media_Core",
   "Media_Playback",
   "Storage",

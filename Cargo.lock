@@ -2433,8 +2433,10 @@ dependencies = [
  "omnivia-indexer",
  "omnivia-media",
  "omnivia-platform",
+ "omnivia-player",
  "omnivia-store",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -2490,6 +2492,15 @@ dependencies = [
  "windows 0.61.3",
  "windows-collections 0.2.0",
  "windows-core 0.61.2",
+]
+
+[[package]]
+name = "omnivia-player"
+version = "0.0.1"
+dependencies = [
+ "omnivia-core",
+ "omnivia-platform",
+ "serde",
 ]
 
 [[package]]

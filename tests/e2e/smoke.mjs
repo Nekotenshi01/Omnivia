@@ -31,6 +31,18 @@ media('2025/Août 2025/copie.jpg', png(200));
 media('2025/brouillon.gif', 'trois');
 writeFileSync(join(root, 'config', 'user-dirs.dirs'), 'XDG_PICTURES_DIR="$HOME/Images"\nXDG_VIDEOS_DIR="$HOME/Videos"\nXDG_MUSIC_DIR="$HOME/Musique"\n');
 
+// WAV muet avec ses étiquettes (bloc INFO).
+const wav = (seconds, title, artist, album) => {
+  const chunk = (id, body) => {
+    const head = Buffer.alloc(8); head.write(id); head.writeUInt32LE(body.length, 4);
+    return Buffer.concat([head, body, Buffer.alloc(body.length % 2)]);
+  };
+  const format = Buffer.alloc(16);
+  [1, 1].forEach((v, i) => format.writeUInt16LE(v, i * 2)); format.writeUInt32LE(8000, 4); format.writeUInt32LE(16000, 8); format.writeUInt16LE(2, 12); format.writeUInt16LE(16, 14);
+  const info = Buffer.concat([Buffer.from('INFO'), ...[['INAM', title], ['IART', artist], ['IPRD', album]].map(([id, text]) => chunk(id, Buffer.from(`${text}\0`)))]);
+  const body = Buffer.concat([Buffer.from('WAVE'), chunk('fmt ', format), chunk('data', Buffer.alloc(seconds * 16000)), chunk('LIST', info)]);
+  return chunk('RIFF', body);
+};
 const driver = spawn('tauri-driver', [], { env, stdio: 'ignore' });
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const failures = [];
@@ -207,8 +219,8 @@ try {
   // L’extension exclue disparaît de l’index et des compteurs.
   await add('extension', 'gif');
   await click('[data-view-id="home"]');
-  await until('return [...document.querySelectorAll("#analysis li")].some(li => li.firstChild.textContent === "Images" && li.lastChild.textContent === "4")', 'compteur après exclusion');
-  check('fichier exclu non compté', (await counter('Images')) === '4', await counter('Images'));
+  await until('return [...document.querySelectorAll("#analysis li")].some(li => li.firstChild.textContent === "Images" && li.lastChild.textContent === "3")', 'compteur après exclusion');
+  check('fichier exclu non compté', (await counter('Images')) === '3', await counter('Images'));
   await click('[data-view-id="settings"]');
   await click('#roots li:first-child .switch');
   await sleep(300);
@@ -337,7 +349,130 @@ try {
   await click('#back');
   await appears('[data-name="film.mp4"]', 'retour à l’album');
   check('aucune erreur dans la visionneuse', (await js('return errors.length')) === 0, await js('return errors.join(" | ")'));
+
+  // --- Lecteur musical ---
+  mkdirSync(join(root, 'Musique', 'Aurores'));
+  writeFileSync(join(root, 'Musique', 'Aurores', 'un.wav'), wav(40, 'Matin calme', 'Ada Lune', 'Aurores'));
+  writeFileSync(join(root, 'Musique', 'Aurores', 'deux.wav'), wav(30, 'Le canal', 'Ada Lune', 'Aurores'));
+  writeFileSync(join(root, 'Musique', 'Aurores', 'pochette.png'), png(90));
+  writeFileSync(join(root, 'Musique', 'court.wav'), wav(2, 'Pluie fine', 'Trio Saule', 'Saisons'));
+  const attr = (selector, name) => js('return document.querySelector(arguments[0])?.getAttribute(arguments[1])', selector, name);
+  const rows = (list) => js('return [...document.querySelectorAll(arguments[0] + " li.song")].map(li => li.dataset.name)', list);
+  const playing = (state) => until(`return document.querySelector(".dock")?.dataset.state === "${state}"`, `état ${state}`);
+  const title = (part) => says('#dock-title', part, `piste ${part}`);
+  await click('[data-view-id="music"]');
+  await appears('[data-name="Pluie fine"]', 'pistes indexées');
+  await until('return document.querySelectorAll("#songs li.song").length === 3', 'trois pistes');
+  check('pistes par artiste, album, titre', JSON.stringify(await rows('#songs')) === JSON.stringify(['Le canal', 'Matin calme', 'Pluie fine']), await rows('#songs'));
+  check('pas de barre sans lecture', (await count('.dock')) === 0);
+  await click('#play-all');
+  await playing('playing');
+  await title('Le canal');
+  check('artiste et album affichés', (await text('#dock-artist')) === 'Ada Lune · Aurores', await text('#dock-artist'));
+  await until('return !!document.querySelector(".dock .cover-mini img")?.naturalWidth', 'pochette du dossier');
+  await sleep(1600);
+  check('progression', (await text('#dock-time')) !== '0:00', await text('#dock-time'));
+  await click('#player-toggle');
+  await playing('paused');
+  await click('#player-toggle');
+  await playing('playing');
+  await js('const s = document.querySelector("#seek"); s.value = "500"; s.dispatchEvent(new Event("change"))');
+  await says('#dock-time', '0:1', 'navigation dans la piste');
+  await click('#player-next');
+  await title('Matin calme');
+  await click('#player-previous');
+  await title('Le canal');
+  await click('#repeat');
+  await until('return document.querySelector("#repeat")?.dataset.mode === "all"', 'répéter tout');
+  await click('#shuffle');
+  await until('return document.querySelector("#shuffle")?.getAttribute("aria-pressed") === "true"', 'aléatoire');
+  await click('#shuffle');
+  await until('return document.querySelector("#shuffle")?.getAttribute("aria-pressed") === "false"', 'aléatoire coupé');
+  await shot('musique');
+  await click('[data-view-id="home"]');
+  check('barre visible sur les autres écrans', (await count('.dock')) === 1);
+  await click('#player-queue');
+  await until('return document.querySelectorAll("#queue li.song").length === 3', 'liste de lecture');
+  await click('#queue-play-2');
+  await title('Pluie fine');
+  await title('Le canal'); // piste de 2 s terminée : répétition de la liste
+  await shot('lecture-en-cours');
+  await click('#queue-remove-2');
+  await until('return document.querySelectorAll("#queue li.song").length === 2', 'piste retirée de la liste');
+  await click('#player-stop');
+  await playing('stopped');
+  check('arrêt à zéro', (await text('#dock-time')) === '0:00');
+
+  // Playlists.
+  await click('#tab-playlists');
+  await appears('#playlist-name', 'onglet playlists');
+  await type('#playlist-name', 'Route <b>');
+  await click('#create');
+  await says('#playlist-title', 'Route <b> · 0', 'playlist créée');
+  await type('#playlist-name', 'route <b>');
+  await click('#create');
+  await says('#banner', 'porte déjà ce nom', 'doublon de nom refusé');
+  await click('#tab-songs');
+  for (const name of ['Le canal', 'Matin calme', 'Pluie fine']) {
+    await appears(`#songs [data-name="${name}"]`, name);
+    await js('document.querySelector(`#songs [data-name="${arguments[0]}"] [id^=add-]`).click()', name);
+    await appears('.choices [data-playlist]', 'choix de playlist');
+    await click('.choices [data-playlist]');
+    await says('#banner', 'Ajoutée', 'ajout');
+    await js('document.querySelector("#banner").replaceChildren()');
+  }
+  await click('#tab-playlists');
+  await until('return document.querySelectorAll("#playlist li.song").length === 3', 'trois lignes');
+  await click('#up-2');
+  await until('return [...document.querySelectorAll("#playlist li.song")][1]?.dataset.name === "Pluie fine"', 'piste montée');
+  await click('#down-0');
+  await until('return [...document.querySelectorAll("#playlist li.song")][0]?.dataset.name === "Pluie fine"', 'piste descendue');
+  await click('#remove-2');
+  await until('return document.querySelectorAll("#playlist li.song").length === 2', 'piste retirée');
+  await click('#rename');
+  await type('#rename-to', 'Calme');
+  await click('#rename-save');
+  await says('#playlist-title', 'Calme · 2', 'playlist renommée');
+  await click('#play-playlist');
+  await title('Pluie fine');
+  await click('#repeat');
+  await click('#repeat'); // « une piste », gardé pour la playlist
+  await until('return document.querySelector("#repeat")?.dataset.mode === "one"', 'répéter la piste');
+  await shot('playlists');
+  await click('#player-stop');
+  check('aucun balisage injecté dans les playlists', (await count('#view b b')) === 0);
+  check('aucune erreur dans le lecteur', (await js('return errors.length')) === 0, await js('return errors.join(" | ")'));
   await close();
+
+  // Relance : playlist, ordre et préférences retrouvés.
+  await sleep(500);
+  await open();
+  await click('[data-view-id="music"]');
+  await click('#tab-playlists');
+  await until('return document.querySelectorAll("#playlist li.song").length === 2', 'playlist retrouvée');
+  check('ordre conservé', JSON.stringify(await rows('#playlist')) === JSON.stringify(['Pluie fine', 'Le canal']), await rows('#playlist'));
+  await click('#play-playlist');
+  await until('return document.querySelector("#repeat")?.dataset.mode === "one"', 'préférence retrouvée');
+  await click('#player-stop');
+  await click('#delete');
+  await click('#confirm-ok');
+  await appears('#playlist-name', 'playlist supprimée');
+  await until('return !document.querySelector("#playlist")', 'plus de playlist');
+  check('fichiers intacts', existsSync(join(root, 'Musique', 'court.wav')) && existsSync(join(root, 'Musique', 'Aurores', 'un.wav')));
+  await close();
+
+  // Fermeture de la fenêtre : avec puis sans musique (programme lancé sans WebDriver).
+  const background = async (name, extra) => {
+    const report = join(root, `${name}.json`);
+    const child = spawn(app, [], { env: { ...env, ...extra, OMNIVIA_SELFTEST: report }, stdio: 'ignore' });
+    const code = await new Promise((done) => { const limit = setTimeout(() => { child.kill(); done('délai'); }, 30000); child.on('exit', (c) => { clearTimeout(limit); done(c); }); });
+    return { code, report: existsSync(report) ? JSON.parse(readFileSync(report)) : null };
+  };
+  await sleep(500);
+  const live = await background('avec', {});
+  check('la lecture continue fenêtre fermée', live.report?.window_closed === true && live.report.state === 'playing', JSON.stringify(live));
+  const idle = await background('sans', { OMNIVIA_SELFTEST_IDLE: '1' });
+  check('sans musique, fermer quitte', idle.code === 0 && idle.report === null, JSON.stringify(idle));
 
   // Base endommagée : message clair, fichier conservé.
   rmSync(join(root, 'data'), { recursive: true });

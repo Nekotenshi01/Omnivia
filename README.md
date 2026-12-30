@@ -3,10 +3,10 @@
 Application Windows de gestion de photos, vidéos et musiques. Les albums sont les
 dossiers du disque, et rien n’est déplacé sans action de votre part.
 
-**État : visionneuse, lecteur vidéo et diaporama (étape 05).** Le lecteur de musique, les favoris et
-la recherche restent à développer.
+**État : lecteur musical (étape 06).** Les favoris et la recherche restent à développer.
 
 - [Analyse et architecture](docs/ARCHITECTURE.md)
+- [Étape 06 : lecteur musical, playlists, arrière-plan et essais](docs/ETAPE-06.md)
 - [Étape 05 : visionneuse, vidéo, diaporama, formats et essais](docs/ETAPE-05.md)
 - [Étape 04 : albums, métadonnées, doublons et essais](docs/ETAPE-04.md)
 - [Étape 03 : analyse, limites et essais](docs/ETAPE-03.md)
@@ -49,6 +49,7 @@ cargo build -p omnivia && dbus-run-session -- xvfb-run -a node tests/e2e/smoke.m
 | lofty, kamadak-exif, imagesize | 0.26, 0.6, 0.15 | Métadonnées | MIT ou Apache-2.0, BSD-2-Clause, MIT |
 | image | 0.25 | Miniatures et conversion d’affichage | MIT ou Apache-2.0 |
 | roxmltree | 0.21 | Lecture XMP | MIT ou Apache-2.0 |
+| FFmpeg (programme séparé, audio seul) | 8.0 | Formats que Windows n’ouvre pas | LGPL 2.1 ou plus récent |
 | Police Inter (embarquée) | 6.0.2 | Typographie | OFL-1.1 |
 
 Versions exactes dans `Cargo.lock`.

@@ -132,6 +132,15 @@ function content(context, { detail, file, file_error: fileError }) {
       el('h2', {}, detail.name),
       el('p', { class: 'meta' }, facts),
       picture(context, detail.media === 'audio' ? null : detail.id, detail.modified, ICONS[detail.media], 1024),
+      detail.media === 'audio' && el('div', { class: 'actions' }, el('button', {
+        type: 'button',
+        class: 'btn primary',
+        id: 'play-track',
+        onclick: async () => {
+          const next = await context.actions.call('play_songs', { ids: [detail.id], start: 0, shuffle: null });
+          if (next) context.player.apply(next);
+        },
+      }, t('viewer.play'))),
       context.detail.album && detail.media === 'image' && el('div', { class: 'actions' }, el('button', {
         type: 'button',
         class: 'btn',

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
+use omnivia_core::media::Media;
 use omnivia_store::{FileRecord, Store};
 use tauri::http::{Request, Response, StatusCode};
 use tauri::UriSchemeResponder;
@@ -173,7 +174,16 @@ fn thumbnail(store: &Store, data: &Path, request: &Request<Vec<u8>>) -> Option<R
     if !SIZES.contains(&size) {
         return None;
     }
-    let record = record(store, request)?;
+    let mut record = record(store, request)?;
+    if record.media == Media::Audio {
+        let own = cached(data, &record, &format!("pochette{size}"), || {
+            omnivia_media::cover(&record.path, size).ok()
+        });
+        if let Some(bytes) = own {
+            return answer("image/jpeg", bytes);
+        }
+        record = store.file(store.folder_image(record.folder).ok()??).ok()?;
+    }
     let made = cached(data, &record, &size.to_string(), || {
         omnivia_media::thumbnail(&record.path, size).ok()
     });

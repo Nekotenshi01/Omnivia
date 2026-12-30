@@ -1,0 +1,13 @@
+[package]
+name = "omnivia-player"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+omnivia-core = { path = "../core" }
+serde = { version = "1", features = ["derive"] }
+
+[target.'cfg(windows)'.dependencies]
+omnivia-platform = { path = "../platform" }

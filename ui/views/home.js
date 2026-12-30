@@ -9,7 +9,7 @@ const MODULES = [
   ['module.indexing', true],
   ['module.images', true],
   ['module.videos', true],
-  ['module.music', false],
+  ['module.music', true],
 ];
 
 let analysis = null;

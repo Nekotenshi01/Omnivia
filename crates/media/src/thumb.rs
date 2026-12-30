@@ -1,6 +1,7 @@
 //! Miniature JPEG d’une image ; sous Windows, le système fournit les formats
 //! qu’Omnivia ne décode pas (HEIC, vidéos…).
 
+use lofty::file::TaggedFileExt;
 use std::io::Cursor;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
@@ -109,4 +110,30 @@ fn raw(path: &Path) -> bool {
         extension.as_deref(),
         Some("heic" | "heif" | "cr2" | "cr3" | "nef" | "arw" | "dng" | "orf" | "rw2" | "raf")
     )
+}
+
+/// Pochette enregistrée dans un fichier audio, réduite à `size` pixels.
+pub fn cover(path: &Path, size: u32) -> Result<Vec<u8>> {
+    let file = lofty::read_from_path(path).map_err(|_| Error::Unreadable)?;
+    let picture = file
+        .tags()
+        .iter()
+        .flat_map(|tag| tag.pictures())
+        .next()
+        .ok_or(Error::Unsupported)?;
+    let mut reader =
+        image::ImageReader::new(std::io::Cursor::new(picture.data())).with_guessed_format()?;
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(128 * 1024 * 1024);
+    reader.limits(limits);
+    let image = reader.decode().map_err(|_| Error::Unreadable)?;
+    let mut bytes = Vec::new();
+    image
+        .thumbnail(size, size)
+        .to_rgb8()
+        .write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(
+            &mut bytes, 85,
+        ))
+        .map_err(|_| Error::Unreadable)?;
+    Ok(bytes)
 }

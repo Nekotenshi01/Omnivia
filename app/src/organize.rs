@@ -37,6 +37,15 @@ async fn work<T: Send + 'static>(
     .map_err(|_| "database")?
 }
 
+/// Le lecteur lâche le fichier avant qu’on le modifie.
+async fn release(app: &AppHandle, id: i64) {
+    let app = app.clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        app.state::<crate::player::Handle>().release(id);
+    })
+    .await;
+}
+
 /// Envoi à la Corbeille de Windows. Ailleurs, refus : rien n’est jamais
 /// supprimé définitivement.
 fn trash(path: &Path) -> Result<(), String> {
@@ -107,6 +116,7 @@ pub async fn save_annotation(app: AppHandle, id: i64, annotation: Annotation) ->
 /// Modifie le fichier ; renvoie les avertissements à montrer.
 #[tauri::command]
 pub async fn write_metadata(app: AppHandle, id: i64, changes: Fields) -> Answer<Vec<&'static str>> {
+    release(&app, id).await;
     work(app, move |store, data| {
         let written = ops::write_metadata(store, id, &changes, &data.join("sauvegardes"))?;
         Ok(written.warnings)
@@ -116,6 +126,7 @@ pub async fn write_metadata(app: AppHandle, id: i64, changes: Fields) -> Answer<
 
 #[tauri::command]
 pub async fn rename_file(app: AppHandle, id: i64, name: String) -> Answer<()> {
+    release(&app, id).await;
     work(app, move |store, _| ops::rename(store, id, &name)).await
 }
 
@@ -139,11 +150,13 @@ pub async fn set_decision(app: AppHandle, id: i64, decision: Option<Decision>) -
 
 #[tauri::command]
 pub async fn trash_location(app: AppHandle, id: i64) -> Answer<()> {
+    release(&app, id).await;
     work(app, move |store, _| ops::trash_location(store, id, &trash)).await
 }
 
 #[tauri::command]
 pub async fn trash_everywhere(app: AppHandle, id: i64, expected: usize) -> Answer<usize> {
+    release(&app, id).await;
     work(app, move |store, _| {
         ops::trash_everywhere(store, id, expected, &trash)
     })
