@@ -9,8 +9,8 @@ import { crc32, deflateSync } from 'node:zlib';
 const app = resolve(process.argv[2] ?? 'target/debug/omnivia');
 const shots = process.argv[3];
 const root = mkdtempSync(join(tmpdir(), 'omnivia-e2e-'));
-const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: join(root, 'config'), OMNIVIA_DATA_DIR: join(root, 'data'), OMNIVIA_TEST_TRASH: join(root, 'corbeille') };
-for (const dir of ['config', 'corbeille', 'Images', 'Videos', 'Musique']) mkdirSync(join(root, dir));
+const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: join(root, 'config'), OMNIVIA_DATA_DIR: join(root, 'data'), OMNIVIA_TEST_TRASH: join(root, 'corbeille'), OMNIVIA_TEST_SHARE: join(root, 'partage'), OMNIVIA_TEST_PRINT: join(root, 'impression'), OMNIVIA_TEST_PICK: join(root, 'ailleurs', 'venu.png') };
+for (const dir of ['config', 'corbeille', 'partage', 'impression', 'ailleurs', 'Images', 'Videos', 'Musique']) mkdirSync(join(root, dir));
 const media = (path, content) => { mkdirSync(join(root, 'Images', path, '..'), { recursive: true }); writeFileSync(join(root, 'Images', path), content); };
 // Vraie image PNG d’une couleur unie (l’extension n’a pas d’importance pour le décodage).
 const png = (red) => {
@@ -459,6 +459,141 @@ try {
   await appears('#playlist-name', 'playlist supprimée');
   await until('return !document.querySelector("#playlist")', 'plus de playlist');
   check('fichiers intacts', existsSync(join(root, 'Musique', 'court.wav')) && existsSync(join(root, 'Musique', 'Aurores', 'un.wav')));
+  await close();
+
+  // --- Retouche, gestion des fichiers, partage et impression ---
+  media('Retouche/photo.png', png(10));
+  media('Retouche/autre.png', png(20));
+  media('Cible/photo.png', png(30));
+  writeFileSync(join(root, 'ailleurs', 'venu.png'), png(50));
+  writeFileSync(join(root, 'partage', 'localsend'), '');
+  const original = readFileSync(file('Retouche/photo.png'));
+  await sleep(500);
+  await open();
+  await click('[data-view-id="albums"]');
+  await openFirst(join(root, 'Images'));
+  await openFirst('Retouche');
+  await appears('[data-name="photo.png"]', 'album à retoucher');
+  const sheet = async (name) => {
+    await click('[data-view-id="images"]');
+    await appears('#library', 'bibliothèque');
+    // La vue Albums rouvre le dossier où on l’avait laissée.
+    await click('[data-view-id="albums"]');
+    await appears(`[data-name="${name}"]`, name);
+  };
+  await sheet('photo.png');
+  const openSheet = async (name) => {
+    await click(`[data-name="${name}"]`);
+    await appears('#open-sheet', 'visionneuse ouverte');
+    await click('#open-sheet');
+    await appears('#file-actions', 'fiche');
+  };
+  await openSheet('photo.png');
+  await shot('fiche-actions');
+
+  // Retouche : une copie, l’original intact.
+  await click('#edit');
+  await appears('#crop-frame[data-shown]', 'aperçu de retouche');
+  await until('return document.querySelector("#edit-image").naturalWidth === 40', 'aperçu à la taille de l’image');
+  await click('#turn-right');
+  await until('return document.querySelector("#edit-image").naturalWidth === 30', 'rotation visible');
+  await click('[data-ratio="1:1"]');
+  check('recadrage proposé à la bonne taille', (await js('return document.querySelector("#resize-width").value + "x" + document.querySelector("#resize-height").value')) === '30x30');
+  await js('const s = document.querySelector("#edit-brightness"); s.value = "40"; s.dispatchEvent(new Event("input"))');
+  await type('#edit-name', 'photo carrée');
+  await shot('retouche');
+  await click('#edit-save');
+  await says('#banner', 'photo carrée.png', 'copie enregistrée');
+  check('original intact après retouche', readFileSync(file('Retouche/photo.png')).equals(original));
+  const copy = readFileSync(file('Retouche/photo carrée.png'));
+  check('copie recadrée', copy.readUInt32BE(16) === 30 && copy.readUInt32BE(20) === 30);
+  await click('#edit-save');
+  await says('#banner', 'déjà ce nom', 'nom de copie déjà pris');
+  await click('#reset');
+  await until('return document.querySelector("#edit-image").naturalWidth === 40', 'retour à l’original');
+  await click('#back');
+
+  // Impression.
+  await appears('#print', 'fiche retrouvée');
+  await click('#print');
+  await appears('#sheet .sheet-area', 'aperçu d’impression');
+  check('paysage proposé pour une image large', (await attr('#sheet', 'data-page')) === '297x210', await attr('#sheet', 'data-page'));
+  await click('#portrait');
+  await until('return document.querySelector("#sheet").dataset.page === "210x297"', 'portrait');
+  const ratio = await js('const r = document.querySelector("#sheet").getBoundingClientRect(); return r.width / r.height');
+  check('feuille aux bonnes proportions', Math.abs(ratio - 210 / 297) < 0.02, ratio);
+  await type('#copies', '2');
+  await shot('impression');
+  await click('#print-send');
+  await says('#print-status', 'file d’impression', 'envoi à la file');
+  check('réglages transmis à l’imprimante', readFileSync(join(root, 'impression', 'impression.txt'), 'utf8') === 'Imprimante d’essai copies=2 papier=9 paysage=false image=40x30');
+  await type('#copies', '0');
+  await click('#print-send');
+  await says('#print-status', 'de 1 à 99', 'copies refusées');
+  await js('const s = document.querySelector("#printer"); s.value = "Imprimante éteinte"; s.dispatchEvent(new Event("change"))');
+  await until('return document.querySelector("#print-send").disabled', 'imprimante hors ligne');
+  check('imprimante hors ligne signalée', (await text('#print-status')).includes('hors ligne'));
+  await click('#back');
+
+  // Partage : confié, jamais annoncé envoyé.
+  await appears('#share', 'fiche retrouvée');
+  await click('#share');
+  await appears('#share-localsend', 'boîte de partage');
+  await click('#share-localsend');
+  await says('#share-status', 'LocalSend a été ouvert', 'LocalSend');
+  await click('#share-gmail');
+  await says('#share-status', 'Glissez', 'Gmail');
+  await click('#share-windows');
+  await says('#share-status', 'menu de partage', 'Windows');
+  await shot('partage');
+  const shared = readFileSync(join(root, 'partage', 'partages.txt'), 'utf8').trim().split('\n');
+  check('trois envois confiés avec le fichier', shared.length === 3 && shared.every((line) => line.endsWith('photo.png')) && shared[1].startsWith('https://mail.google.com/'), shared);
+  check('aucun envoi annoncé réussi', !(await text('#dialog')).includes('envoyé avec succès'));
+  await click('#dialog .modal-actions button');
+
+  // Déplacement avec conflit, puis retrait de l’album.
+  await click('#move');
+  await appears('#folders [data-name="Cible"]', 'choix de l’album');
+  await click('#folders [data-name="Cible"]');
+  await click('#move-confirm');
+  await appears('#move-name', 'conflit signalé');
+  await shot('deplacer');
+  check('rien n’a bougé au conflit', existsSync(file('Retouche/photo.png')) && readFileSync(file('Cible/photo.png')).equals(png(30)));
+  await click('#move-confirm');
+  await says('#banner', '1 fichier(s) déplacé(s)', 'déplacement');
+  check('déplacé sous le nouveau nom, sans écraser', existsSync(file('Cible/photo 2.png')) && !existsSync(file('Retouche/photo.png')) && readFileSync(file('Cible/photo.png')).equals(png(30)));
+  await appears('#delete', 'fiche après déplacement');
+  await click('#delete');
+  await appears('#remove-from-album', 'deux choix');
+  await shot('supprimer');
+  await click('#remove-from-album');
+  await says('#banner', 'déplacé', 'retrait de l’album');
+  check('remonté à la racine', existsSync(file('photo 2.png')));
+  await appears('#delete', 'fiche à la racine');
+  await click('#delete');
+  await appears('#remove-from-album', 'choix à la racine');
+  check('retrait grisé à la racine', await js('return document.querySelector("#remove-from-album").disabled'));
+  await click('#trash-file');
+  await says('#banner', 'Corbeille', 'envoi à la Corbeille');
+  check('fichier dans la Corbeille, récupérable', existsSync(join(root, 'corbeille', 'photo 2.png')) && !existsSync(file('photo 2.png')));
+
+  // Sélection multiple et ajout d’un fichier venu d’ailleurs.
+  await sheet('autre.png');
+  await click('#add-files');
+  await appears('#add-confirm', 'confirmation d’ajout');
+  await click('#add-confirm');
+  await appears('[data-name="venu.png"]', 'fichier ajouté à l’album');
+  check('déplacé dans l’album', existsSync(file('Retouche/venu.png')) && !existsSync(join(root, 'ailleurs', 'venu.png')));
+  await click('#select');
+  await click('[data-name="autre.png"]');
+  await click('[data-name="venu.png"]');
+  check('deux sélectionnés', (await text('#selection')).includes('2 fichier(s)'), await text('#selection'));
+  await shot('selection');
+  await click('#select-delete');
+  await click('#trash-file');
+  await says('#banner', '2 fichier(s) envoyé(s)', 'suppression groupée');
+  check('les deux dans la Corbeille', ['autre.png', 'venu.png'].every((name) => existsSync(join(root, 'corbeille', name))));
+  check('aucun balisage ni erreur dans les nouveaux écrans', (await js('return errors.length')) === 0, await js('return errors.join(" | ")'));
   await close();
 
   // Fermeture de la fenêtre : avec puis sans musique (programme lancé sans WebDriver).

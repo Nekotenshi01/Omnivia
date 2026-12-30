@@ -81,6 +81,26 @@ impl Format {
     }
 }
 
+/// Image décodée, gardée en mémoire pendant une retouche.
+pub type Source = DynamicImage;
+
+/// Partie de l’image (x, y, largeur, hauteur en fractions) prête à imprimer :
+/// pixels BGRA sur fond blanc, avec leur largeur et leur hauteur.
+#[must_use]
+pub fn printable(image: DynamicImage, part: omnivia_core::print::Rect) -> (Vec<u8>, u32, u32) {
+    let pixels = |fraction: f64, side: u32| (fraction.clamp(0.0, 1.0) * f64::from(side)) as u32;
+    let x = pixels(part.x, image.width());
+    let y = pixels(part.y, image.height());
+    let width = pixels(part.width, image.width()).clamp(1, image.width() - x);
+    let height = pixels(part.height, image.height()).clamp(1, image.height() - y);
+    let flat = flatten(&image.crop_imm(x, y, width, height).into_rgba8());
+    let bytes = flat
+        .pixels()
+        .flat_map(|p| [p[2], p[1], p[0], 255])
+        .collect();
+    (bytes, width, height)
+}
+
 /// L’image entière, dans son sens de prise de vue.
 pub fn load(path: &Path) -> Result<DynamicImage> {
     catch_unwind(AssertUnwindSafe(|| {

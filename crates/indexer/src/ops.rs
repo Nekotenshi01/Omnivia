@@ -120,6 +120,44 @@ pub fn trash_location(store: &Store, id: i64, trash: Trash<'_>) -> Result<()> {
     send_to_trash(store, &record, trash)
 }
 
+/// Supprime ce fichier à la demande, même s’il est le seul exemplaire : il va à
+/// la Corbeille.
+pub fn trash_file(store: &Store, id: i64, trash: Trash<'_>) -> Result<()> {
+    let record = store.file(id)?;
+    current(&record)?;
+    send_to_trash(store, &record, trash)
+}
+
+/// Fait entrer dans un album un fichier choisi ailleurs, en le déplaçant.
+pub fn import(store: &Store, folder: i64, from: &Path, trash: Trash<'_>) -> Result<()> {
+    let info = fs::symlink_metadata(from).map_err(|_| Error::Changed)?;
+    let name = from.file_name().ok_or(Error::BadName)?;
+    let extension = from.extension().map(|e| e.to_string_lossy().to_lowercase());
+    if !info.is_file()
+        || fsinfo::online_only(&info)
+        || extension
+            .and_then(|e| omnivia_core::media::Media::from_extension(&e))
+            .is_none()
+    {
+        return Err(omnivia_media::Error::Unsupported.into());
+    }
+    let shown = name.to_string_lossy();
+    filename::validate(&shown).map_err(|_| Error::BadName)?;
+    if store.matcher()?.excludes_name(&shown) {
+        return Err(Error::Excluded);
+    }
+    let directory = store.folder_path(folder)?;
+    if !fs::symlink_metadata(&directory).is_ok_and(|info| info.is_dir()) {
+        return Err(Error::Changed);
+    }
+    let target = directory.join(name);
+    if !relocate(from, &target)? {
+        let hash = engine::hash(from, &AtomicBool::new(false))?.ok_or(Error::Changed)?;
+        copy_then_trash(from, &target, hash.as_slice(), trash)?;
+    }
+    Ok(())
+}
+
 /// Suppression complète : tous les emplacements du contenu. `expected` est le
 /// nombre montré à l’utilisateur ; s’il a changé, rien n’est fait.
 pub fn trash_everywhere(

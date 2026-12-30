@@ -1,6 +1,8 @@
 // Albums = dossiers physiques, tels quels. Liste de consultation : les vignettes
 // et la visionneuse viendront avec les bibliothèques.
 import { el } from '../components/dom.js';
+import { closeDialog, dialogButton, openDialog } from '../components/dialog.js';
+import { createSelection } from '../components/selection.js';
 import { date, size } from '../components/format.js';
 import { empty } from '../components/states.js';
 import { ICONS, tile } from '../components/tiles.js';
@@ -11,6 +13,29 @@ let pages = 1;
 let shown = '';
 let revision = null;
 let host = null;
+let latest = null;
+const selection = createSelection(() => { shown = ''; load(latest); });
+
+/** Fait choisir des fichiers puis les déplace ici, après confirmation. */
+async function add(context) {
+  const names = await context.actions.call('pick_files');
+  if (!names?.length) return;
+  const target = folder;
+  openDialog(t('files.addTitle', { count: names.length }),
+    el('p', {}, names.slice(0, 8).join(', ') + (names.length > 8 ? '…' : '')),
+    el('p', { class: 'meta' }, t('files.addHelp')),
+    el('div', { class: 'modal-actions' },
+      dialogButton(t('action.cancel'), closeDialog, 'ghost'),
+      dialogButton(t('files.move'), async () => {
+        closeDialog();
+        const result = await context.actions.call('import_files', { folder: target });
+        if (!result) return;
+        const failures = result.failed.map((f) => `${f.name} : ${t(`error.${f.code}`)}`);
+        const done = t('files.moved', { count: result.done });
+        if (failures.length) context.actions.warn([done, ...failures].join(' '));
+        else context.actions.notify(done);
+      }, 'primary', 'add-confirm')));
+}
 
 /** Dossier à montrer à la prochaine ouverture de la vue. */
 export function showFolder(id) {
@@ -26,6 +51,7 @@ function open(context, id) {
 }
 
 async function load(context) {
+  latest = context;
   const target = host;
   let album;
   try {
@@ -76,15 +102,16 @@ function content(context, { trail, folders, files, total_files: total, custom_co
         `${size(file.size)} · ${t('albums.modified', { date: date(file.modified) })}`,
         file.state !== 'present' && t(`problem.${file.state === 'online' ? 'online' : 'unreadable'}`),
       ],
-      onOpen: () => (file.media === 'audio' ? context.openMedia(file.id, album) : context.openViewer(visual, visual.indexOf(file), album)),
+      ...selection.tile(file, () => (file.media === 'audio' ? context.openMedia(file.id, album) : context.openViewer(visual, visual.indexOf(file), album))),
     })),
   ];
   if (!items.length) {
     return [empty('folder', t('albums.noMedia'), el('button', { type: 'button', class: 'btn', onclick: () => context.navigate('settings') }, t('action.openSettings')))];
   }
+  if (trail.length) crumbs.append(el('button', { type: 'button', class: 'btn', id: 'add-files', onclick: () => add(context) }, t('files.add')));
   return [
     trail.length ? crumbs : null,
-    el('section', { class: 'card' }, el('ul', { class: 'tiles', id: 'album' }, ...items),
+    el('section', { class: 'card' }, files.length ? selection.bar(context) : null, el('ul', { class: 'tiles', id: 'album' }, ...items),
       files.length < total && el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn', onclick: () => { pages += 1; load(context); } }, t('albums.more', { shown: files.length, total })))),
   ].filter(Boolean);
 }

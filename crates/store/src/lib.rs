@@ -9,7 +9,7 @@ mod viewing;
 
 pub use index::{Album, AlbumFile, AlbumFolder, Found, Known, Metadata, Pending, Problem, Summary};
 pub use library::{
-    Annotation, Dates, Decision, Detail, DuplicateGroup, FileRecord, Item, Location, Page,
+    Annotation, Dates, Decision, Detail, DuplicateGroup, FileRecord, Folder, Item, Location, Page,
 };
 pub use music::Song;
 pub use playlists::{Playlist, PlaylistItem};

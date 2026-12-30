@@ -26,7 +26,11 @@ pub fn storage_item(path: &Path) -> Result<AgileReference<IStorageItem>> {
 /// Ouvre la feuille de partage. À appeler sur le fil de la fenêtre `hwnd`.
 ///
 /// Le gestionnaire précédent doit être retiré avec le jeton retourné.
-pub fn show(hwnd: isize, item: AgileReference<IStorageItem>, previous: Option<i64>) -> Result<i64> {
+pub fn show(
+    hwnd: isize,
+    files: Vec<AgileReference<IStorageItem>>,
+    previous: Option<i64>,
+) -> Result<i64> {
     let hwnd = HWND(hwnd as *mut _);
     let interop = factory::<DataTransferManager, IDataTransferManagerInterop>()?;
     // SAFETY : `hwnd` désigne une fenêtre vivante du fil appelant.
@@ -40,7 +44,11 @@ pub fn show(hwnd: isize, item: AgileReference<IStorageItem>, previous: Option<i6
                 let data = args.Request()?.Data()?;
                 data.Properties()?
                     .SetTitle(&HSTRING::from("Partage Omnivia"))?;
-                let items: IIterable<IStorageItem> = vec![Some(item.resolve()?)].into();
+                let mut resolved = Vec::with_capacity(files.len());
+                for file in &files {
+                    resolved.push(Some(file.resolve()?));
+                }
+                let items: IIterable<IStorageItem> = resolved.into();
                 data.SetStorageItemsReadOnly(&items)?;
             }
             Ok(())

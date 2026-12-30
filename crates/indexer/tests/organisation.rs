@@ -491,3 +491,51 @@ fn le_changement_de_disque_garde_la_source_en_cas_d_echec() {
     assert!(!from.exists());
     assert_eq!(fs::read(&to).expect("lecture"), b"contenu a deplacer");
 }
+
+#[test]
+fn ajout_d_un_fichier_et_suppression_du_seul_exemplaire() {
+    let lab = Lab::new("ajout");
+    lab.image("Album/a.png", 1);
+    let outside = lab.base.join("ailleurs.png");
+    fs::copy(lab.path("Album/a.png"), &outside).expect("copie");
+    lab.scan();
+    let store = lab.store();
+    let id = lab.id("a.png");
+    let root = store
+        .root_folder(store.file(id).expect("fiche").folder)
+        .expect("racine");
+    let names: Vec<_> = store
+        .folders()
+        .expect("albums")
+        .into_iter()
+        .map(|f| (f.depth, f.name))
+        .collect();
+    assert_eq!(names.len(), 2);
+    assert_eq!(names[1], (1, "Album".into()));
+
+    let trash = lab.base.join("corbeille");
+    fs::create_dir_all(&trash).expect("corbeille");
+    let recycle = |path: &Path| {
+        fs::rename(path, trash.join(path.file_name().expect("nom"))).map_err(|e| e.to_string())
+    };
+    ops::import(store, root, &outside, &recycle).expect("ajout");
+    assert!(!outside.exists() && lab.path("ailleurs.png").exists());
+    fs::write(&outside, b"texte").expect("fichier");
+    assert_eq!(
+        ops::import(store, root, &outside, &recycle)
+            .expect_err("conflit")
+            .code(),
+        "name_taken"
+    );
+    let text = lab.base.join("notes.txt");
+    fs::write(&text, b"texte").expect("fichier");
+    assert_eq!(
+        ops::import(store, root, &text, &recycle)
+            .expect_err("format")
+            .code(),
+        "unsupported"
+    );
+
+    ops::trash_file(store, id, &recycle).expect("corbeille");
+    assert!(!lab.path("Album/a.png").exists() && trash.join("a.png").exists());
+}

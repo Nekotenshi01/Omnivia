@@ -12,6 +12,9 @@ import duplicates from './views/duplicates.js';
 import media from './views/media.js';
 import { isFullscreen, setFullscreen } from './components/player.js';
 import viewer from './views/viewer.js';
+import editor from './views/editor.js';
+import printing from './views/print.js';
+import { isDialogOpen } from './components/dialog.js';
 import slideshow from './views/slideshow.js';
 import { showFolder } from './views/albums.js';
 import { buildSettings, fillSettings } from './views/settings.js';
@@ -27,6 +30,8 @@ let index = null;
 let current = home;
 // Fiche ouverte par-dessus la vue courante : { id, album } ou null.
 let detail = null;
+// Retouche ou impression d’une image : { kind, id, modified } ou null.
+let tool = null;
 
 // Visionneuse : { list, index, album } ; diaporama : { folder, name, slides }.
 let viewing = null;
@@ -42,13 +47,14 @@ const context = () => ({
   viewer: viewing, openViewer, showItem, closeViewer, openAlbum,
   slideshow: show, openSlideshow, runSlideshow, closeSlideshow,
   player: dock,
+  tool, openTool, closeTool,
   rerender: refresh,
   onLeave: (fn) => leaving.push(fn),
   onKey: (fn) => { keys = fn; },
 });
 
 /** L’écran à montrer : la fiche passe devant la visionneuse, qui passe devant la vue. */
-const screen = () => (detail && media) || (viewing && viewer) || (show && slideshow) || current;
+const screen = () => (tool && (tool.kind === 'print' ? printing : editor)) || (detail && media) || (viewing && viewer) || (show && slideshow) || current;
 
 function leave() {
   leaving.forEach((fn) => fn());
@@ -114,6 +120,16 @@ function closeMedia() {
   refresh();
 }
 
+function openTool(kind, id, modified) {
+  tool = { kind, id, modified };
+  refresh();
+}
+
+function closeTool() {
+  tool = null;
+  refresh();
+}
+
 function openViewer(list, at, album = null) {
   viewing = { list, index: at, album };
   refresh();
@@ -150,6 +166,7 @@ function openAlbum(folder) {
 }
 
 function navigate(id) {
+  tool = null;
   detail = null;
   viewing = null;
   show = null;
@@ -329,7 +346,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('confirm-ok').addEventListener('click', () => onConfirm?.());
   document.addEventListener('keydown', (event) => {
     // Un champ de saisie ou une boîte de dialogue garde ses touches.
-    if (!keys || !$('confirm').hidden || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (!keys || !$('confirm').hidden || isDialogOpen() || event.ctrlKey || event.altKey || event.metaKey) return;
     if (event.target.matches?.('input, textarea, select')) return;
     if (event.key === ' ' && event.target.matches?.('button')) return;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;

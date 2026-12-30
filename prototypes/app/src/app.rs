@@ -144,7 +144,7 @@ async fn share_selected(app: AppHandle, state: State<'_, Shared>) -> Answer<()> 
         let Ok(mut token) = state.share_token.lock() else {
             return;
         };
-        match share::show(hwnd, item, *token) {
+        match share::show(hwnd, vec![item], *token) {
             Ok(new) => *token = Some(new),
             Err(error) => eprintln!("Partage impossible : {error}"),
         }

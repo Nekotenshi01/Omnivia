@@ -1,5 +1,6 @@
 // Images, Vidéos, Musique : chaque contenu une seule fois, le plus récent d’abord.
 import { el } from '../components/dom.js';
+import { createSelection } from '../components/selection.js';
 import { mediaDate } from '../components/format.js';
 import { empty } from '../components/states.js';
 import { ICONS, tile } from '../components/tiles.js';
@@ -10,10 +11,14 @@ const library = (id, iconName, media) => {
   let shown = '';
   let revision = null;
   let host = null;
+  let latest = null;
+  const selection = createSelection(() => { shown = ''; load(latest); });
 
   async function load(context) {
+    latest = context;
     const target = host;
-    const page = await context.actions.call('get_library', { media, pages });
+    // Une relecture n’efface pas le message affiché.
+    const page = await context.invoke('get_library', { media, pages }).catch(() => context.actions.call('get_library', { media, pages }));
     if (!page || target !== host) return;
     const signature = JSON.stringify(page);
     if (signature === shown) return;
@@ -25,6 +30,7 @@ const library = (id, iconName, media) => {
     }
     target.replaceChildren(el('section', { class: 'card' },
       el('p', { class: 'meta', role: 'status' }, t('library.count', { count: page.total })),
+      selection.bar(context),
       el('ul', { class: media === 'audio' ? 'tiles is-list' : 'tiles', id: 'library' }, ...page.items.map((item, position) => tile(context, {
         id: media === 'audio' ? null : item.id,
         version: item.modified,
@@ -32,7 +38,7 @@ const library = (id, iconName, media) => {
         title: item.title ?? item.name,
         data: item.name,
         lines: [mediaDate(item.date), item.copies > 1 && t('library.copies', { count: item.copies })],
-        onOpen: () => (media === 'audio' ? context.openMedia(item.id) : context.openViewer(page.items.map((i) => ({ ...i, media })), position)),
+        ...selection.tile(item, () => (media === 'audio' ? context.openMedia(item.id) : context.openViewer(page.items.map((i) => ({ ...i, media })), position))),
       }))),
       page.items.length < page.total && el('div', { class: 'actions' },
         el('button', { type: 'button', class: 'btn', onclick: () => { pages += 1; load(context); } }, t('albums.more', { shown: page.items.length, total: page.total })))));
@@ -59,4 +65,3 @@ const library = (id, iconName, media) => {
 
 export const images = library('images', 'image', 'image');
 export const videos = library('videos', 'video', 'video');
-export const music = library('music', 'music', 'audio');

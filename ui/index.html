@@ -40,6 +40,13 @@
   <symbol id="i-lower" viewBox="0 0 24 24"><path d="M6 9.5 12 15.5l6-6"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11M4.5 7h.2M4.5 12h.2M4.5 17h.2"/></symbol>
+  <!-- ds-adapt: icônes de retouche et d’impression. -->
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="m5 19 3.5-.8L18 8.7a2 2 0 0 0-2.7-2.7L5.8 15.5z"/></symbol>
+  <symbol id="i-rotate-left" viewBox="0 0 24 24"><path d="M5 11a7 7 0 1 1 2 6M5 5v6h6"/></symbol>
+  <symbol id="i-rotate-right" viewBox="0 0 24 24"><path d="M19 11a7 7 0 1 0-2 6M19 5v6h-6"/></symbol>
+  <symbol id="i-flip-h" viewBox="0 0 24 24"><path d="M12 4v16M8 8l-4 8h4zM16 8l4 8h-4z"/></symbol>
+  <symbol id="i-flip-v" viewBox="0 0 24 24"><path d="M4 12h16M8 8l8-4v4zM8 16l8 4v-4z"/></symbol>
+  <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5v-7h14v7h-2"/><rect class="icon-fill" x="7" y="14" width="10" height="6"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect class="icon-fill" x="8" y="8" width="12" height="12" rx="2"/><path d="M16 5.5V4H4v12h1.5"/></symbol>
   <symbol id="i-image" viewBox="0 0 24 24"><rect class="icon-fill" x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m5 17 4.5-4.5 3 3 3-3L20 17"/></symbol>
   <symbol id="i-video" viewBox="0 0 24 24"><rect class="icon-fill" x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10.5 5-3v9l-5-3"/></symbol>
@@ -69,6 +76,9 @@
       <button type="button" class="btn danger" id="confirm-ok" data-close></button>
     </div>
   </div>
+</div>
+<div class="modal-scrim" id="dialog" hidden>
+  <div class="card modal" id="dialog-card" role="dialog" aria-modal="true" aria-labelledby="dialog-title"></div>
 </div>
 <div class="tooltip" role="tooltip"></div>
 <script src="components.js"></script>

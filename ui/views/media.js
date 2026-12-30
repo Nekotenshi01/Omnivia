@@ -5,6 +5,7 @@ import { banner, loading } from '../components/states.js';
 import { ICONS, picture } from '../components/tiles.js';
 import { t } from '../i18n.js';
 import { confirmEverywhere, confirmLocation } from './trash.js';
+import { deleteDialog, moveDialog, shareDialog } from '../components/files.js';
 
 const FIELDS = ['title', 'author', 'description', 'comment', 'date'];
 const GROUPS = ['exif', 'iptc', 'xmp', 'audio'];
@@ -24,7 +25,7 @@ const back = (context) => el('div', { class: 'actions' },
 
 const card = (title, ...children) => el('section', { class: 'card' }, el('h2', {}, title), ...children);
 
-function content(context, { detail, file, file_error: fileError }) {
+function content(context, { detail, file, file_error: fileError, at_root: atRoot, root_path: rootPath }) {
   const { actions } = context;
   const reload = () => load(context);
   const inputs = {};
@@ -126,12 +127,27 @@ function content(context, { detail, file, file_error: fileError }) {
     current?.path,
   ].filter(Boolean).join(' · ');
 
+  // Retouche, partage, impression et gestion du fichier.
+  const action = (id, label, onclick, kind = '') => el('button', { type: 'button', class: `btn ${kind}`.trim(), id, onclick }, label);
+  const image = detail.media === 'image';
+  const toolbar = el('div', { class: 'player-row start', id: 'file-actions' },
+    image && action('edit', t('files.edit'), () => context.openTool('edit', detail.id, detail.modified), 'primary'),
+    action('share', t('files.share'), () => shareDialog(context, [detail.id])),
+    image && action('print', t('files.print'), () => context.openTool('print', detail.id, detail.modified)),
+    action('move', t('files.move'), () => moveDialog(context, [detail.id], detail.name, (result) => (result.done ? reload() : null))),
+    action('delete', t('files.delete'), () => deleteDialog(context, [detail.id], { name: detail.name, atRoot, rootPath }, async (result) => {
+      if (!result.done) return;
+      // Retiré de l’album : la fiche reste ; à la Corbeille : on la quitte.
+      try { await context.invoke('get_media', { id: detail.id }); await reload(); } catch (code) { context.closeMedia(); }
+    }), 'danger'));
+
   return [
     back(context),
     el('section', { class: 'card preview' },
       el('h2', {}, detail.name),
       el('p', { class: 'meta' }, facts),
       picture(context, detail.media === 'audio' ? null : detail.id, detail.modified, ICONS[detail.media], 1024),
+      toolbar,
       detail.media === 'audio' && el('div', { class: 'actions' }, el('button', {
         type: 'button',
         class: 'btn primary',

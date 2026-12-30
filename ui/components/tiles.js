@@ -14,9 +14,9 @@ export function picture(context, id, version, iconName, size = 256) {
   return frame;
 }
 
-export const tile = (context, { id, version, iconName, title, lines, onOpen, data }) => el(
+export const tile = (context, { id, version, iconName, title, lines, onOpen, data, selected }) => el(
   'li', {},
-  el('button', { type: 'button', class: 'tile', 'data-name': data ?? title, onclick: onOpen },
+  el('button', { type: 'button', class: 'tile', 'data-name': data ?? title, onclick: onOpen, ...(selected === undefined ? {} : { 'aria-pressed': String(selected) }) },
     picture(context, id, version, iconName),
     el('span', { class: 'tile-title' }, title),
     ...lines.filter(Boolean).map((line) => el('small', {}, line))),
