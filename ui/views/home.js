@@ -1,26 +1,33 @@
 import { el } from '../components/dom.js';
 import { badge } from '../components/states.js';
+import { analysisCard } from './analysis.js';
 import { t } from '../i18n.js';
 
-// Seuls « Paramètres et emplacements » existent ; le reste est annoncé comme tel.
+// Ce qui n’est pas développé est annoncé comme tel.
 const MODULES = [
   ['module.settings', true],
-  ['module.indexing', false],
+  ['module.indexing', true],
   ['module.images', false],
   ['module.videos', false],
   ['module.music', false],
 ];
 
+let analysis = null;
+
 export default {
   id: 'home',
   icon: 'home',
-  render: ({ state, navigate }) => {
-    const active = state.roots.filter((root) => root.enabled && root.available).length;
+  update: ({ index }) => analysis?.update(index),
+  render: (context) => {
+    const { state, navigate } = context;
+    const active = state.roots.filter((root) => root.enabled && root.available && !root.excluded).length;
+    analysis = analysisCard(context);
     return [
       el('section', { class: 'card stagger' },
         el('h2', {}, t('home.locations')),
         el('p', {}, t('home.locationsCount', { active, total: state.roots.length })),
         el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn primary', onclick: () => navigate('settings') }, t('action.openSettings')))),
+      analysis.node,
       el('section', { class: 'card stagger' },
         el('h2', {}, t('home.modules')),
         el('ul', { class: 'list' }, ...MODULES.map(([key, ready]) => el('li', {},

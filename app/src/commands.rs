@@ -3,7 +3,8 @@
 
 use omnivia_core::exclusion::ExclusionKind;
 use omnivia_core::settings::Settings;
-use omnivia_store::{Error, Exclusion, Root, Store};
+use omnivia_indexer::Status;
+use omnivia_store::{Album, Error, Exclusion, Problem, Root, Store, Summary};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
@@ -25,12 +26,19 @@ fn with_store<T>(
     library: &Library,
     action: impl FnOnce(&Store) -> omnivia_store::Result<T>,
 ) -> Answer<T> {
-    let guard = library.0.lock().map_err(|_| "database")?;
+    let guard = library.store.lock().map_err(|_| "database")?;
     let store = guard.as_ref().map_err(|code| *code)?;
     action(store).map_err(|error: Error| {
         log::write(&error.to_string());
         error.code()
     })
+}
+
+/// L’analyse reprend avec les nouveaux emplacements et exclusions.
+fn reload(library: &Library) {
+    if let Some(indexer) = &library.indexer {
+        indexer.reload();
+    }
 }
 
 fn snapshot(library: &Library) -> Answer<AppState> {
@@ -65,6 +73,7 @@ async fn pick_folder(app: &AppHandle) -> Option<std::path::PathBuf> {
 pub async fn add_root(app: AppHandle, library: State<'_, Library>) -> Answer<AppState> {
     if let Some(path) = pick_folder(&app).await {
         with_store(&library, |store| store.add_custom_root(&path))?;
+        reload(&library);
     }
     snapshot(&library)
 }
@@ -76,12 +85,14 @@ pub async fn set_root_enabled(
     enabled: bool,
 ) -> Answer<AppState> {
     with_store(&library, |store| store.set_root_enabled(id, enabled))?;
+    reload(&library);
     snapshot(&library)
 }
 
 #[tauri::command]
 pub async fn remove_root(library: State<'_, Library>, id: i64) -> Answer<AppState> {
     with_store(&library, |store| store.remove_root(id))?;
+    reload(&library);
     snapshot(&library)
 }
 
@@ -89,6 +100,7 @@ pub async fn remove_root(library: State<'_, Library>, id: i64) -> Answer<AppStat
 pub async fn add_folder_exclusion(app: AppHandle, library: State<'_, Library>) -> Answer<AppState> {
     if let Some(path) = pick_folder(&app).await {
         with_store(&library, |store| store.add_folder_exclusion(&path))?;
+        reload(&library);
     }
     snapshot(&library)
 }
@@ -100,11 +112,61 @@ pub async fn add_exclusion(
     value: String,
 ) -> Answer<AppState> {
     with_store(&library, |store| store.add_pattern_exclusion(kind, &value))?;
+    reload(&library);
     snapshot(&library)
 }
 
 #[tauri::command]
 pub async fn remove_exclusion(library: State<'_, Library>, id: i64) -> Answer<AppState> {
     with_store(&library, |store| store.remove_exclusion(id))?;
+    reload(&library);
     snapshot(&library)
+}
+
+/// Fichiers affichés par dossier à chaque demande.
+const PAGE: i64 = 200;
+
+#[derive(Serialize)]
+pub struct Index {
+    status: Status,
+    summary: Summary,
+}
+
+#[tauri::command]
+pub async fn get_index(library: State<'_, Library>) -> Answer<Index> {
+    let status = library.indexer.as_ref().ok_or("database")?.status();
+    with_store(&library, |store| {
+        Ok(Index {
+            status,
+            summary: store.summary()?,
+        })
+    })
+}
+
+#[tauri::command]
+pub async fn start_analysis(library: State<'_, Library>) -> Answer<()> {
+    library.indexer.as_ref().ok_or("database")?.rescan();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn cancel_analysis(library: State<'_, Library>) -> Answer<()> {
+    library.indexer.as_ref().ok_or("database")?.cancel();
+    Ok(())
+}
+
+/// `pages` : nombre de pages de fichiers déjà demandées.
+#[tauri::command]
+pub async fn get_album(
+    library: State<'_, Library>,
+    folder: Option<i64>,
+    pages: i64,
+) -> Answer<Album> {
+    let limit = pages.clamp(1, 1000) * PAGE;
+    with_store(&library, |store| store.album(folder, 0, limit))
+}
+
+#[tauri::command]
+pub async fn get_problems(library: State<'_, Library>) -> Answer<Vec<Problem>> {
+    with_store(&library, |store| store.problems(100))
 }

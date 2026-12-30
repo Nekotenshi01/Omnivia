@@ -83,7 +83,7 @@ export function fillSettings(state, actions) {
   }));
 
   const list = state.exclusions.map((exclusion) => el('li', {},
-    el('span', { class: 'grow' }, exclusion.value, el('small', {}, t(`kind.${exclusion.kind}`))),
+    el('span', { class: 'grow' }, exclusion.value, el('small', {}, [t(`kind.${exclusion.kind}`), exclusion.note && t(`note.${exclusion.note}`)].filter(Boolean).join(' · '))),
     el('button', {
       type: 'button',
       class: 'btn icon-only',

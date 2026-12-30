@@ -1,5 +1,5 @@
 # Checklist : Omnivia
-Date : 30/12/2026 · Portée : étape 02 (fondations ; les prototypes sont dans `prototypes/`)
+Date : 30/12/2026 · Portée : étape 03 (analyse et indexation)
 
 ## 1. Profil
 Application de bureau Windows 11, niveau Complexe (L). Données personnelles locales. Aucun réseau. Utilisateur : le propriétaire, puis des proches. Interface en français. Skill `personal-ui-design-system` : disponible (chargé à l’étape 01).
@@ -7,13 +7,15 @@ Application de bureau Windows 11, niveau Complexe (L). Données personnelles loc
 ## 2. Critères (DEV-10)
 | Fonction | Critère | Résultat |
 |---|---|---|
-| Navigation | Neuf entrées, une vue chacune | VÉRIFIÉ : tests/e2e/smoke.mjs sous Linux |
-| Persistance | Réglages, emplacements et exclusions retrouvés après relance | VÉRIFIÉ : smoke.mjs et cargo test sous Linux |
-| Cohérence | Composants du design system, modules non développés signalés | VÉRIFIÉ : check_conformity.py, 0 erreur, 2 avertissements (@font-face) |
-| Fonctionnement sous Windows | Démarrage, dossiers Windows, dialogues | NON VÉRIFIÉ : CI et docs/ETAPE-02.md |
-| Prototypes : audio, Corbeille, partage, impression, formats | docs/PROTOTYPES.md | NON VÉRIFIÉ : essai à faire |
+| Arborescence | Un dossier = un album, rien n’est déplacé | VÉRIFIÉ : cargo test omnivia-indexer et smoke.mjs sous Linux |
+| Exclusions | Imbriquées, conflits, rien d’exclu indexé ni compté | VÉRIFIÉ : cargo test sous Linux |
+| Synchronisation | Ajout, modification, renommage, déplacement, suppression, disque absent | VÉRIFIÉ : cargo test sous Linux |
+| Accès refusé | Ce qui était connu est conservé | VÉRIFIÉ : essai lancé avec un compte ordinaire sous Linux |
+| Volume | 100 000 petits fichiers | VÉRIFIÉ : essai « volume » sous Linux (pas représentatif d’un vrai disque) |
+| Temps réel | Changement visible en moins de 5 s | VÉRIFIÉ : environ 1 s sous Linux |
+| Windows | Mêmes essais et essai manuel | NON VÉRIFIÉ : tester.cmd et docs/ETAPE-03.md |
 
-Hors périmètre : analyse des fichiers, miniatures, lecteur, installateur (étapes suivantes).
+Hors périmètre : vignettes, visionneuse, lecteur, opérations sur les fichiers, installateur.
 
 ## 3. Risques (SEC-16)
 - Suppression définitive involontaire : REL-03, SEC-12.
@@ -28,16 +30,16 @@ Hors périmètre : analyse des fichiers, miniatures, lecteur, installateur (éta
 | SEC-01 | REQUIS | oui | Dépôt public | Aucun secret utilisé | Recherche de secrets (scan_project.py) | VÉRIFIÉ : scan_project.py, 0 erreur |
 | SEC-02 | REQUIS | oui | Chemins et fichiers choisis par l’utilisateur | Chemins conservés côté Rust, jamais fournis par la page | Tests de refus | VÉRIFIÉ : cargo test (saisies refusées) et smoke.mjs |
 | SEC-03 | REQUIS | oui | Application de bureau | Aucune élévation | Lancement en compte standard | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
-| SEC-07 | REQUIS | oui | Dépendances | Cargo.lock versionné | cargo audit dans la CI | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
+| SEC-07 | REQUIS | oui | Dépendances | Cargo.lock versionné, SQLite mis à jour (RUSTSEC-2026-0459) | cargo audit | VÉRIFIÉ : cargo audit, 0 vulnérabilité, 4 avis « non maintenu » |
 | SEC-09 | REQUIS | oui | Messages et journaux | Aucun journal persistant dans les prototypes | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | SEC-12 | DÉFAUT | oui | Suppression | Refus si la Corbeille n’est pas garantie | Test du partage réseau | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | SEC-16 | REQUIS | oui | Risques ci-dessous | Section Risques | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | REL-01 | REQUIS | oui | Appels Windows faillibles | Erreurs remontées à l’interface en français | cargo clippy, tests | VÉRIFIÉ : smoke.mjs (messages d’erreur), clippy |
-| REL-02 | REQUIS | oui | Fichiers personnels | Aucune écriture dans les fichiers de l’utilisateur | Relecture | VÉRIFIÉ : cargo test (migration sauvegardée, base endommagée conservée) |
+| REL-02 | REQUIS | oui | Fichiers personnels | Le moteur lit les fichiers et n’en modifie aucun | Relecture | VÉRIFIÉ : cargo test (migration sauvegardée, base endommagée conservée) |
 | REL-03 | REQUIS | oui | Corbeille | Contrôle préalable et contrôle par le shell | Tests crates/platform | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | REL-11 | REQUIS | oui | Prototypes | Cinq risques, rien d’autre | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | REL-14 | DÉFAUT | oui | Résident en zone de notification | Menu Quitter | Essai manuel | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
-| DEV-03 | REQUIS | oui | Prototypes | Tests automatisés quand possible, procédure sinon | cargo test, docs/PROTOTYPES.md | VÉRIFIÉ : cargo test, 14 tests |
+| DEV-03 | REQUIS | oui | Moteur d’analyse | Tests sur de vrais dossiers, procédure manuelle | cargo test, docs/ETAPE-03.md | VÉRIFIÉ : cargo test sous Linux, 32 tests |
 | DEV-05 | REQUIS | oui | Objets COM et WinRT | Libération par Drop | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | DEV-09 | REQUIS | oui | Niveau Complexe (L) | Section Profil | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | DEV-10 | REQUIS | oui | Critères de l’étape 02 | Section Critères | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |

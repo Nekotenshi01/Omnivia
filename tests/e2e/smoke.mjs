@@ -10,6 +10,11 @@ const shots = process.argv[3];
 const root = mkdtempSync(join(tmpdir(), 'omnivia-e2e-'));
 const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: join(root, 'config'), OMNIVIA_DATA_DIR: join(root, 'data') };
 for (const dir of ['config', 'Images', 'Videos', 'Musique']) mkdirSync(join(root, dir));
+const media = (path, content) => { mkdirSync(join(root, 'Images', path, '..'), { recursive: true }); writeFileSync(join(root, 'Images', path), content); };
+media('2025/Septembre 2025/a.jpg', 'un');
+media('2025/Août 2025/b.jpg', 'deux');
+media('2025/Août 2025/copie.jpg', 'un');
+media('2025/brouillon.gif', 'trois');
 writeFileSync(join(root, 'config', 'user-dirs.dirs'), 'XDG_PICTURES_DIR="$HOME/Images"\nXDG_VIDEOS_DIR="$HOME/Videos"\nXDG_MUSIC_DIR="$HOME/Musique"\n');
 
 const driver = spawn('tauri-driver', [], { env, stdio: 'ignore' });
@@ -39,6 +44,8 @@ const click = async (selector) => { await js('document.querySelector(arguments[0
 const text = (selector) => js('return document.querySelector(arguments[0])?.textContent ?? ""', selector);
 const shot = async (name) => { if (shots) { await sleep(700); writeFileSync(join(shots, `${name}.png`), Buffer.from(await call('GET', `/session/${session}/screenshot`), 'base64')); } };
 
+const counter2 = (label) => js('return [...document.querySelectorAll("#analysis li")].find(li => li.firstChild.textContent === arguments[0])?.lastChild.textContent ?? ""', label);
+
 try {
   await sleep(1000);
   await open();
@@ -46,7 +53,27 @@ try {
   const labels = await js('return [...document.querySelectorAll(".nav-item span")].map(n => n.textContent)');
   check('neuf entrées de navigation', JSON.stringify(labels) === JSON.stringify(expected), labels);
   check('trois dossiers du système enregistrés', (await text('#view')).includes('3 actif(s) sur 3'), await text('#view'));
+  const counter = (label) => js('return [...document.querySelectorAll("#analysis li")].find(li => li.firstChild.textContent === arguments[0])?.lastChild.textContent ?? ""', label);
+  const settled = 'return document.querySelector("#analysis [role=status]")?.textContent.startsWith("À jour")';
+  await until(settled, 'analyse initiale terminée');
+  check('quatre images comptées', (await counter('Images')) === '4', await counter('Images'));
+  check('doublon signalé', (await counter('Contenus en double')) === '1');
   await shot('accueil');
+
+  // Albums = dossiers physiques.
+  await click('[data-view-id="albums"]');
+  const openFirst = async (name) => { await until(`return !!document.querySelector('[aria-label="Ouvrir l’album ${name}"]')`, `album ${name}`); await click(`[aria-label="Ouvrir l’album ${name}"]`); };
+  await openFirst(join(root, 'Images'));
+  await openFirst('2025');
+  await until('return (document.querySelector("#album")?.textContent ?? "").includes("Septembre 2025")', 'sous-albums');
+  const albumText = await text('#album');
+  check('sous-albums et fichier du dossier parent', ['Août 2025', 'Septembre 2025', 'brouillon.gif'].every((name) => albumText.includes(name)), albumText);
+  // Un fichier ajouté hors d’Omnivia apparaît sans action.
+  media('2025/ajout.png', 'quatre');
+  await until('return (document.querySelector("#album")?.textContent ?? "").includes("ajout.png")', 'ajout externe visible');
+  check('ajout externe visible', (await text('#album')).includes('ajout.png'));
+  await shot('albums-2025');
+  await click('[data-view-id="home"]');
   const ids = ['home', 'images', 'videos', 'music', 'albums', 'favorites', 'recent', 'search', 'settings'];
   for (const [index, id] of ids.entries()) {
     await click(`[data-view-id="${id}"]`);
@@ -56,7 +83,7 @@ try {
     if (['images', 'video', 'videos', 'music', 'favorites', 'recent', 'search'].includes(id)) {
       check(`${id} annoncé non disponible`, (await text('#view .badge')).includes('Non disponible'));
     }
-    if (['images', 'albums', 'settings'].includes(id)) await shot(id);
+    if (['images', 'settings'].includes(id)) await shot(id);
   }
 
   // Réglages
@@ -74,6 +101,12 @@ try {
   check('saisie invalide refusée', (await text('#banner')).includes('non valide'), await text('#banner'));
   await add('name', '<img src=x>');
   check('caractères interdits refusés', (await js('return document.querySelectorAll("#exclusions img").length')) === 0);
+  // L’extension exclue disparaît de l’index et des compteurs.
+  await add('extension', 'gif');
+  await click('[data-view-id="home"]');
+  await until('return [...document.querySelectorAll("#analysis li")].some(li => li.firstChild.textContent === "Images" && li.lastChild.textContent === "4")', 'compteur après exclusion');
+  check('fichier exclu non compté', (await counter('Images')) === '4', await counter('Images'));
+  await click('[data-view-id="settings"]');
   await click('#roots li:first-child .switch');
   await sleep(300);
   check('emplacement désactivé', (await text('#roots li:first-child')).includes('Désactivé'));
@@ -90,6 +123,12 @@ try {
   await click('[data-view-id="settings"]');
   check('exclusion persistée', (await text('#exclusions')).includes('tmp'));
   check('désactivation persistée', (await text('#roots li:first-child')).includes('Désactivé'));
+  await click('[data-view-id="home"]');
+  await until('return document.querySelector("#analysis [role=status]")?.textContent.startsWith("À jour")', 'analyse après relance');
+  check('emplacement désactivé non compté', (await counter2('Images')) === '0', await counter2('Images'));
+  await click('#analyze');
+  await until('return document.querySelector("#analysis [role=status]")?.textContent.startsWith("À jour")', 'analyse manuelle');
+  await click('[data-view-id="settings"]');
   await click('[data-lang-set="en"]');
   check('anglais appliqué', (await text('#title')) === 'Settings', await text('#title'));
   await click('[data-lang-set="fr"]');

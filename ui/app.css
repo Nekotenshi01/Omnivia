@@ -20,3 +20,8 @@
 .add-row .field { flex: 1; min-width: 0; }
 /* La pastille garde sa taille dans une liste (la règle « .list span » l’étirait). */
 .list .badge { flex: none; }
+/* ds-adapt: barre d’avancement, à partir des tokens. */
+.meter { width: 100%; height: var(--space-6); border: 0; border-radius: var(--radius-md); overflow: hidden; background: var(--control-bg); accent-color: var(--accent); }
+.meter::-webkit-progress-bar { background: var(--control-bg); }
+.meter::-webkit-progress-value { background: var(--accent); }
+.meter[hidden], .list li[hidden], .alert[hidden] { display: none; }

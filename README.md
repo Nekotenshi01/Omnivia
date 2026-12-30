@@ -3,11 +3,12 @@
 Application Windows de gestion de photos, vidéos et musiques. Les albums sont les
 dossiers du disque, et rien n’est déplacé sans action de votre part.
 
-**État : fondations (étape 02).** Navigation, paramètres et emplacements fonctionnent ; aucune
-analyse de fichiers pour l’instant.
+**État : analyse et indexation (étape 03).** Les dossiers sont analysés et suivis ; les vignettes,
+la visionneuse et le lecteur restent à développer.
 
 - [Analyse et architecture](docs/ARCHITECTURE.md)
-- [Étape 02 : contenu et essai](docs/ETAPE-02.md)
+- [Étape 03 : analyse, limites et essais](docs/ETAPE-03.md)
+- [Étape 02 : fondations](docs/ETAPE-02.md)
 - [Essayer les prototypes](docs/PROTOTYPES.md)
 - [Règles suivies](RULES-CHECKLIST.md)
 
@@ -40,7 +41,10 @@ cargo build -p omnivia && dbus-run-session -- xvfb-run -a node tests/e2e/smoke.m
 | serde, serde_json | 1 | Échanges avec l’interface | MIT ou Apache-2.0 |
 | thiserror | 2 | Erreurs | MIT ou Apache-2.0 |
 | tauri-plugin-single-instance | 2 | Instance unique | Apache-2.0 ou MIT |
-| rusqlite (SQLite inclus), rusqlite_migration | 0.40, 2.6 | Base et migrations | MIT, Apache-2.0 ; SQLite : domaine public |
+| rusqlite (SQLite inclus), rusqlite_migration | 0.41, 2.7 | Base et migrations | MIT, Apache-2.0 ; SQLite : domaine public |
+| blake3 | 1 | Empreintes | CC0 ou Apache-2.0 |
+| notify | 9 | Surveillance | CC0-1.0 |
+| lofty, kamadak-exif, imagesize | 0.26, 0.6, 0.15 | Métadonnées | MIT ou Apache-2.0, BSD-2-Clause, MIT |
 | Police Inter (embarquée) | 6.0.2 | Typographie | OFL-1.1 |
 
 Versions exactes dans `Cargo.lock`.

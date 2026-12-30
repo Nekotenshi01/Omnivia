@@ -1,17 +1,24 @@
 //! Persistance SQLite. Seul module qui écrit des requêtes (ARC-07).
 
+mod index;
 mod paths;
+
+pub use index::{Album, AlbumFile, AlbumFolder, Found, Known, Metadata, Pending, Problem, Summary};
 
 use std::path::{Path, PathBuf};
 
 use omnivia_core::exclusion::{self, ExclusionKind};
 use omnivia_core::location::{overlap, path_key, Overlap};
+use omnivia_core::matcher::{folder_note, Matcher, Note};
 use omnivia_core::settings::Settings;
 use rusqlite::{params, Connection, OptionalExtension};
 use rusqlite_migration::{Migrations, SchemaVersion, M};
 use serde::Serialize;
 
-const SCHEMA: &[M<'static>] = &[M::up(include_str!("schema_v1.sql"))];
+const SCHEMA: &[M<'static>] = &[
+    M::up(include_str!("schema_v1.sql")),
+    M::up(include_str!("schema_v2.sql")),
+];
 const SETTINGS_KEY: &str = "app";
 
 #[derive(Debug, thiserror::Error)]
@@ -98,6 +105,8 @@ pub struct Root {
     pub enabled: bool,
     /// Faux si le dossier est absent (disque débranché). Rien n’est alors supprimé.
     pub available: bool,
+    /// Vrai si une exclusion couvre tout l’emplacement.
+    pub excluded: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -105,6 +114,8 @@ pub struct Exclusion {
     pub id: i64,
     pub kind: ExclusionKind,
     pub value: String,
+    /// Conflit avec une autre règle, pour les dossiers seulement.
+    pub note: Option<Note>,
 }
 
 pub struct Store(Connection);
@@ -122,6 +133,8 @@ impl Store {
         }
         db.pragma_update(None, "journal_mode", "WAL")?;
         db.pragma_update(None, "foreign_keys", true)?;
+        // Suffisant avec WAL : au pire, le dernier lot est refait après une coupure.
+        db.pragma_update(None, "synchronous", "NORMAL")?;
         migrate(&mut db, file, SCHEMA)?;
         Ok(Self(db))
     }
@@ -203,6 +216,7 @@ impl Store {
     }
 
     pub fn roots(&self) -> Result<Vec<Root>> {
+        let matcher = self.matcher()?;
         let mut statement = self.0.prepare(
             "SELECT id, origin, path, display, enabled FROM roots
              ORDER BY origin = 'custom', id",
@@ -215,6 +229,7 @@ impl Store {
                 display: row.get(3)?,
                 enabled: row.get(4)?,
                 available: path.is_dir(),
+                excluded: matcher.excludes_path(&path.to_string_lossy()),
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -264,7 +279,28 @@ impl Store {
         for row in rows {
             let (id, kind, value) = row?;
             if let Some(kind) = ExclusionKind::parse(&kind) {
-                list.push(Exclusion { id, kind, value });
+                list.push(Exclusion {
+                    id,
+                    kind,
+                    value,
+                    note: None,
+                });
+            }
+        }
+        let key = |path: &str| path_key(path, cfg!(windows));
+        let folders: Vec<String> = list
+            .iter()
+            .filter(|e| e.kind == ExclusionKind::Folder)
+            .map(|e| key(&e.value))
+            .collect();
+        let roots: Vec<String> = {
+            let mut statement = self.0.prepare("SELECT path_key FROM roots")?;
+            let rows = statement.query_map([], |row| row.get(0))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        for exclusion in &mut list {
+            if exclusion.kind == ExclusionKind::Folder {
+                exclusion.note = folder_note(&key(&exclusion.value), &folders, &roots);
             }
         }
         Ok(list)
@@ -280,7 +316,25 @@ impl Store {
         if !path.is_absolute() {
             return Err(Error::Invalid);
         }
-        self.insert_exclusion(ExclusionKind::Folder, &path.to_string_lossy())
+        let value = path.to_string_lossy();
+        let key = path_key(&value, cfg!(windows));
+        let same = self
+            .exclusions()?
+            .iter()
+            .any(|e| e.kind == ExclusionKind::Folder && path_key(&e.value, cfg!(windows)) == key);
+        if same {
+            return Err(Error::ExclusionExists);
+        }
+        self.insert_exclusion(ExclusionKind::Folder, &value)
+    }
+
+    /// Les exclusions prêtes à être appliquées.
+    pub fn matcher(&self) -> Result<Matcher> {
+        let rules = self.exclusions()?;
+        Ok(Matcher::new(
+            rules.iter().map(|e| (e.kind, e.value.as_str())),
+            cfg!(windows),
+        ))
     }
 
     fn insert_exclusion(&self, kind: ExclusionKind, value: &str) -> Result<()> {
@@ -314,7 +368,11 @@ fn migrate(db: &mut Connection, file: &Path, schema: &[M<'static>]) -> Result<()
         SchemaVersion::Inside(version) if version.get() < schema.len() => {
             let mut backup = file.as_os_str().to_owned();
             backup.push(format!(".v{}.bak", version.get()));
-            db.backup(rusqlite::MAIN_DB, PathBuf::from(backup), None)?;
+            db.backup(
+                rusqlite::MAIN_DB,
+                PathBuf::from(backup),
+                None::<fn(rusqlite::backup::Progress)>,
+            )?;
         }
         _ => {}
     }
@@ -349,6 +407,24 @@ mod migration_tests {
         // Une base plus récente que le programme est refusée.
         assert!(matches!(migrate(&mut db, &file, &v1), Err(Error::TooNew)));
         drop(db);
+        std::fs::remove_dir_all(dir).expect("nettoyage");
+    }
+
+    #[test]
+    fn base_de_l_etape_precedente_reprise_sans_perte() {
+        let dir = std::env::temp_dir().join(format!("omnivia-v1-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dossier de test");
+        let file = dir.join("omnivia.sqlite");
+        let mut db = Connection::open(&file).expect("base");
+        migrate(&mut db, &file, &SCHEMA[..1]).expect("v1");
+        db.execute_batch("INSERT INTO exclusions (kind, value) VALUES ('extension', 'tmp')")
+            .expect("donnée");
+        drop(db);
+        let store = Store::open(&file).expect("migration vers la version courante");
+        assert_eq!(store.exclusions().expect("exclusions")[0].value, "tmp");
+        assert_eq!(store.summary().expect("résumé"), Summary::default());
+        assert!(dir.join("omnivia.sqlite.v1.bak").is_file());
+        drop(store);
         std::fs::remove_dir_all(dir).expect("nettoyage");
     }
 }

@@ -7,11 +7,16 @@ mod log;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use omnivia_indexer::Indexer;
 use omnivia_store::{Origin, Store};
 use tauri::Manager;
 
 /// Base ouverte, ou code de la raison pour laquelle elle ne l’est pas.
-pub struct Library(pub Mutex<Result<Store, &'static str>>);
+pub struct Library {
+    pub store: Mutex<Result<Store, &'static str>>,
+    /// Absent si la base ne s’ouvre pas.
+    pub indexer: Option<Indexer>,
+}
 
 /// Dossier des données de l’application, hors du dossier d’installation (DSK-01).
 /// `OMNIVIA_DATA_DIR` le redirige, pour les essais.
@@ -47,6 +52,21 @@ fn open_library(app: &tauri::App) -> Result<Store, &'static str> {
     Ok(store)
 }
 
+/// Ouvre la base puis lance l’analyse en arrière-plan.
+fn library(app: &tauri::App) -> Library {
+    let store = open_library(app);
+    let indexer = store.as_ref().ok().and_then(|_| {
+        let dir = data_dir(app).ok()?;
+        Indexer::start(&dir.join("omnivia.sqlite"))
+            .map_err(|error| log::write(&format!("analyse non démarrée : {error}")))
+            .ok()
+    });
+    Library {
+        store: Mutex::new(store),
+        indexer,
+    }
+}
+
 fn run() -> tauri::Result<()> {
     tauri::Builder::default()
         // Deux instances se disputeraient la base (DSK-06). À déclarer en premier.
@@ -58,8 +78,7 @@ fn run() -> tauri::Result<()> {
         }))
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let library = Library(Mutex::new(open_library(app)));
-            app.manage(library);
+            app.manage(library(app));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -71,6 +90,11 @@ fn run() -> tauri::Result<()> {
             commands::add_folder_exclusion,
             commands::add_exclusion,
             commands::remove_exclusion,
+            commands::get_index,
+            commands::start_analysis,
+            commands::cancel_analysis,
+            commands::get_album,
+            commands::get_problems,
         ])
         .run(tauri::generate_context!())
 }

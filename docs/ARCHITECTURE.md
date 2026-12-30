@@ -299,6 +299,8 @@ Chaque étape produit une version qui s'exécute et se termine par votre validat
 | **13** Partage et impression | Intégration aux écrans | Sélection multiple partagée et imprimée ; annulation sans erreur |
 | **14** Finition et livraison | Installateur, README, licences tierces, performances | Installation et désinstallation sur Windows propre sans droits administrateur ; données conservées ; empreinte publiée ; charge N01 mesurée ; rapport final VÉRIFIÉ / NON VÉRIFIÉ |
 
+**Numérotation suivie ensuite** : votre étape 03 « analyse et indexation » réunit les étapes 04, 06, l'empreinte de la 07 et une partie de la 08 de ce tableau.
+
 ### Interface : composants à valider (design system)
 
 Grille de vignettes virtualisée, arbre de dossiers, barre de lecture, visionneuse plein écran, menu contextuel et barre de progression ne sont pas couverts par le design system. Ce sont des adaptations (`ds-adapt`) à base de tokens existants, soumises en aperçu à l'étape 03. Le menu de la zone de notification reste le menu natif de Windows.
