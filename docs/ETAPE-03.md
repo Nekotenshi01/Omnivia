@@ -30,6 +30,12 @@
 - Pas de vignettes ni de visionneuse : « Albums et dossiers » est une liste de contrôle.
 - Un disque amovible surveillé peut demander de quitter Omnivia avant d'être éjecté (à vérifier).
 
+## Résultat sous Windows
+
+Essai du propriétaire sur Windows 10.0.26300 : 37 tests automatiques réussis, 0 échec
+(dont volume : 20 000 petits fichiers, inventaire 1,4 s, lecture 8,4 s), changement visible
+après 1,1 s, essai manuel déclaré réussi.
+
 ## Tests automatiques sous Windows
 
 Dans le paquet de tests, double-cliquez `tester.cmd`, puis renvoyez `rapport-tests.txt`.

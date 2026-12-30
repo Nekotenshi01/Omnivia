@@ -13,7 +13,8 @@ Application de bureau Windows 11, niveau Complexe (L). Données personnelles loc
 | Accès refusé | Ce qui était connu est conservé | VÉRIFIÉ : essai lancé avec un compte ordinaire sous Linux |
 | Volume | 100 000 petits fichiers | VÉRIFIÉ : essai « volume » sous Linux (pas représentatif d’un vrai disque) |
 | Temps réel | Changement visible en moins de 5 s | VÉRIFIÉ : environ 1 s sous Linux |
-| Windows | Mêmes essais et essai manuel | NON VÉRIFIÉ : tester.cmd et docs/ETAPE-03.md |
+| Windows : essais automatiques | 36 tests et volume de 20 000 fichiers | VÉRIFIÉ : rapport tester.cmd du propriétaire (Windows 10.0.26300), 37 réussis, 0 échec |
+| Windows : essai manuel | Tableau de docs/ETAPE-03.md | VÉRIFIÉ : déclaré réussi par le propriétaire |
 
 Hors périmètre : vignettes, visionneuse, lecteur, opérations sur les fichiers, installateur.
 
@@ -36,7 +37,7 @@ Hors périmètre : vignettes, visionneuse, lecteur, opérations sur les fichiers
 | SEC-16 | REQUIS | oui | Risques ci-dessous | Section Risques | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | REL-01 | REQUIS | oui | Appels Windows faillibles | Erreurs remontées à l’interface en français | cargo clippy, tests | VÉRIFIÉ : smoke.mjs (messages d’erreur), clippy |
 | REL-02 | REQUIS | oui | Fichiers personnels | Le moteur lit les fichiers et n’en modifie aucun | Relecture | VÉRIFIÉ : cargo test (migration sauvegardée, base endommagée conservée) |
-| REL-03 | REQUIS | oui | Corbeille | Contrôle préalable et contrôle par le shell | Tests crates/platform | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
+| REL-03 | REQUIS | oui | Corbeille | Contrôle préalable et contrôle par le shell | Tests crates/platform | VÉRIFIÉ : tester.cmd sous Windows (envoi à la Corbeille, partage réseau refusé) |
 | REL-11 | REQUIS | oui | Prototypes | Cinq risques, rien d’autre | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | REL-14 | DÉFAUT | oui | Résident en zone de notification | Menu Quitter | Essai manuel | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | DEV-03 | REQUIS | oui | Moteur d’analyse | Tests sur de vrais dossiers, procédure manuelle | cargo test, docs/ETAPE-03.md | VÉRIFIÉ : cargo test sous Linux, 32 tests |
