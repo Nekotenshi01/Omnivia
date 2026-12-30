@@ -1,4 +1,4 @@
 /target/
-/app/gen/
+gen/
 .env
 *.log
