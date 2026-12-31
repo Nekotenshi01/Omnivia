@@ -201,3 +201,23 @@ fn des_actions_pendant_l_analyse_ne_perdent_aucun_fichier() {
     );
     let _ = fs::remove_dir_all(base);
 }
+
+#[test]
+fn un_fichier_retire_de_l_index_pendant_sa_lecture_est_ignore() {
+    let (base, engine) = lab("retire");
+    fs::write(base.join("media/a.jpg"), b"contenu").expect("écriture");
+    let (stop, seen) = (AtomicBool::new(false), AtomicU64::new(0));
+    engine
+        .inventory(&Scope::All, &stop, &seen)
+        .expect("inventaire");
+    let store = engine.store();
+    let pending = store.pending_files(0, 16).expect("à lire");
+    let file = pending.first().expect("un fichier");
+    // Une action de l’utilisateur passe entre la liste et l’écriture.
+    store.forget_file(file.id).expect("retrait");
+    store
+        .set_content(file, &[0; 32], &Default::default())
+        .expect("écriture ignorée");
+    assert_eq!(store.summary().expect("résumé").images, 0);
+    let _ = fs::remove_dir_all(base);
+}

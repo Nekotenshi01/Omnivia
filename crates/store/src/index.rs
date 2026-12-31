@@ -540,6 +540,15 @@ impl Store {
     /// Rattache un fichier à son contenu. Si ce contenu avait disparu ailleurs,
     /// il s’agit d’un déplacement entre volumes.
     pub fn set_content(&self, file: &Pending, hash: &[u8], metadata: &Metadata) -> Result<()> {
+        // Retiré de l’index pendant la lecture (déplacé ou supprimé) : rien à écrire.
+        let Some(previous) = self
+            .0
+            .prepare_cached("SELECT previous_hash FROM files WHERE id = ?1")?
+            .query_row([file.id], |row| row.get::<_, Option<Vec<u8>>>(0))
+            .optional()?
+        else {
+            return Ok(());
+        };
         let content: i64 = self
             .0
             .prepare_cached(
@@ -563,10 +572,6 @@ impl Store {
                 ],
                 |row| row.get(0),
             )?;
-        let previous: Option<Vec<u8>> = self
-            .0
-            .prepare_cached("SELECT previous_hash FROM files WHERE id = ?1")?
-            .query_row([file.id], |row| row.get(0))?;
         if let Some(previous) = previous.filter(|p| p != hash) {
             self.carry_annotation(&previous, hash)?;
         }

@@ -43,14 +43,16 @@ const wav = (seconds, title, artist, album) => {
   const body = Buffer.concat([Buffer.from('WAVE'), chunk('fmt ', format), chunk('data', Buffer.alloc(seconds * 16000)), chunk('LIST', info)]);
   return chunk('RIFF', body);
 };
-const driver = spawn('tauri-driver', [], { env, stdio: 'ignore' });
+const driver = spawn('tauri-driver', [], { env, stdio: process.env.CI ? 'inherit' : 'ignore' });
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const failures = [];
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'OK ' : 'ÉCHEC'} ${name}${ok ? '' : ` : ${detail}`}`); if (!ok) failures.push(name); };
 
 let session;
 async function call(method, path, body) {
-  const response = await fetch(`http://127.0.0.1:4444${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  // Un appel resté sans réponse doit dire lequel, sans attendre cinq minutes.
+  const response = await fetch(`http://127.0.0.1:4444${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(90000) })
+    .catch((error) => { throw new Error(`${method} ${path.replace(/[0-9a-f-]{32,}/, '…')} : ${error.cause?.message ?? error.message}`); });
   const { value } = await response.json();
   if (!response.ok) throw new Error(JSON.stringify(value));
   return value;
@@ -641,6 +643,7 @@ try {
   check('déroulement', false, error.message);
 } finally {
   driver.kill();
-  rmSync(root, { recursive: true, force: true });
+  // Le moteur web peut encore écrire son cache : un nettoyage raté n’est pas un échec d’essai.
+  try { rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (error) { console.log(`Dossier d’essai non effacé : ${error.code}`); }
 }
 process.exit(failures.length ? 1 : 0);

@@ -50,12 +50,12 @@ Hors périmètre : Favoris, Récents, Recherche, installateur, journal d’opér
 | TEC-06 | REQUIS | oui | Nouvelles dépendances | Versions vérifiées sur crates.io | cargo info, cargo audit | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | TEC-08 | REQUIS SI APPLICABLE | oui | Rust, appels unsafe vers Windows | unsafe limité à crates/platform | cargo clippy | VÉRIFIÉ : cargo clippy --target x86_64-pc-windows-gnu -D warnings, sans alerte |
 | MNT-01 | REQUIS | oui | Dépôt public | README | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
-| MNT-05 | DÉFAUT | oui | Tests adaptés | Tests d’intégration sous Windows | cargo test dans la CI | VÉRIFIÉ : cargo test et smoke.mjs |
+| MNT-05 | DÉFAUT | oui | Tests adaptés | Tests d’intégration sous Windows | cargo test lancé à la main (vérification GitHub retirée à la demande du propriétaire) | VÉRIFIÉ : cargo test et smoke.mjs |
 | WIN-09 | REQUIS | oui | Aucune élévation | Niveau asInvoker par défaut | Essai manuel | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | WIN-13 | REQUIS | oui | Protections Windows | Aucune modification de protection | scan_project.py | VÉRIFIÉ : scan_project.py, 0 erreur |
 | INS-07 | REQUIS | oui | Protections Windows | Aucun contournement | scan_project.py | VÉRIFIÉ : scan_project.py, 0 erreur |
 | VAL-01 | REQUIS | oui | Preuves | Résultats notés avec leur commande | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
-| VAL-04 | REQUIS | oui | Environnement Linux | CI Windows et essais manuels | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
+| VAL-04 | REQUIS | oui | Environnement Linux | Essais Windows et Linux lancés à la main | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | VAL-08 | REQUIS | oui | Transparence | Section Hypothèses | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | LOC-09 | REQUIS | oui | Accents et Unicode | Chemins OsString, UTF-8 | Test avec nom accentué | VÉRIFIÉ : cargo test (nom accentué avec emoji) |
 | UIX-01 | REQUIS SI APPLICABLE | oui | Interface d’essai | Assets du design system copiés sans modification | check_conformity.py | VÉRIFIÉ : check_conformity.py, 0 erreur |

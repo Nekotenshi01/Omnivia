@@ -5,7 +5,8 @@
 - **Linux** : tests automatiques et essai de bout en bout de la vraie application. La Corbeille,
   le partage et l'imprimante y sont remplacés par des dossiers d'essai.
 - **Windows** : `tester.cmd` et essais manuels, lancés par le propriétaire. Les résultats connus
-  datent des **étapes 02 à 08**. Ce qui a changé à l'étape 09 n'y a **pas** été essayé.
+  du tableau datent des **étapes 02 à 08**. Pour l'étape 09, voir « Essais du 31/12/2026 » ;
+  les essais manuels de fin de document restent à faire.
 
 ## Fonctionnalités terminées
 
@@ -42,7 +43,7 @@ L'essai « autre disque » dépend du matériel : son exécution n'est pas confi
 
 | Problème | Correction |
 |---|---|
-| La vérification GitHub échouait à chaque envoi, avant tout test (dépôt en SHA-256) | Clonage direct |
+| La vérification GitHub échouait à chaque envoi, sans jamais avoir lancé un test | Clonage direct (dépôt SHA-256), bibliothèque manquante, nettoyage de l'essai |
 | Base endommagée : aucune issue depuis l'application | « Repartir d'une base neuve », l'ancienne est conservée |
 | Un double clic pouvait lancer deux fois une action | Bouton bloqué pendant l'action |
 | « À jour » pouvait s'afficher avant la première analyse | État « analyse » dès le démarrage |
@@ -58,6 +59,7 @@ L'essai « autre disque » dépend du matériel : son exécution n'est pas confi
 
 | Contrôle | Résultat |
 |---|---|
+| Vérification GitHub (Linux) : format, analyse, tests, audit, construction, bout en bout | réussie |
 | `cargo test --workspace` (Linux) | 71 réussis, 0 échec |
 | `smoke.mjs` à 1100 × 720, 1920 × 1080 et 560 × 560 | 103 contrôles réussis |
 | `cargo clippy -D warnings` (Linux et cible Windows) | aucune alerte |
@@ -69,6 +71,18 @@ Robustesse vérifiée : fichiers vides, tronqués, aléatoires et image annonça
 pixels (refusés, jamais modifiés) ; disque retiré puis remis ; actions simultanées pendant
 l'analyse (aucun fichier perdu) ; chemins et noms invalides refusés ; base endommagée.
 Accès refusé : testé sous Windows ; non testable sous Linux avec le compte utilisé.
+
+## Essais du 31/12/2026
+
+| Contrôle | Résultat |
+|---|---|
+| `tester.cmd` sur le PC du propriétaire (programmes de l'archive, avant la correction ci-dessous) | 0 série en échec, essai de volume compris |
+| Vérification GitHub, Windows (MSVC) : format, analyse, tests, construction, démarrage, audit | réussie |
+| Vérification GitHub, Linux : format, analyse, tests, audit, construction, bout en bout | réussie |
+
+La vérification GitHub a d'abord échoué sous Windows : un fichier déplacé ou supprimé pendant sa
+lecture interrompait l'analyse. Corrigé, avec un test. La vérification a ensuite été retirée à la
+demande du propriétaire : les essais sont désormais lancés à la main.
 
 ## Performances observées
 
@@ -99,8 +113,8 @@ contenus 10,2 s, nouvel inventaire 59 ms.
 - LocalSend du Microsoft Store n'est pas détecté.
 - Non essayé : disque réellement débranché en cours d'action, partage réseau volumineux, fichiers
   OneDrive « en ligne », chemins de plus de 260 caractères, plusieurs écrans, lecteur d'écran.
-- Construction avec la chaîne MSVC de Windows : non vérifiée depuis l'étape 09 (les paquets
-  livrés sont construits avec la chaîne GNU).
+- Les paquets livrés dans l'archive sont construits avec la chaîne GNU et ne contiennent pas la
+  correction du 31/12/2026.
 
 ## Dépendances nécessaires
 
@@ -115,7 +129,7 @@ contenus 10,2 s, nouvel inventaire 59 ms.
 
 ## Recommandations
 
-1. Essayer l'étape 09 sous Windows (ci-dessous), puis fusionner dans `main`.
+1. Faire les essais manuels de l'étape 09 sous Windows (ci-dessous).
 2. Développer Recherche, Récents et Favoris, ou retirer ces entrées.
 3. Créer l'installateur avec désinstallation, puis signer le programme.
 4. Borner le cache et les sauvegardes ; nettoyer les fichiers temporaires restés après une coupure.
