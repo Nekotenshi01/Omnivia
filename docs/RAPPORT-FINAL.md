@@ -42,7 +42,7 @@ L'essai « autre disque » dépend du matériel : son exécution n'est pas confi
 
 | Problème | Correction |
 |---|---|
-| La vérification GitHub échouait à chaque envoi, avant tout test (dépôt en SHA-256) | Clonage direct |
+| La vérification GitHub échouait à chaque envoi, sans jamais avoir lancé un test | Clonage direct (dépôt SHA-256), bibliothèque manquante, nettoyage de l'essai |
 | Base endommagée : aucune issue depuis l'application | « Repartir d'une base neuve », l'ancienne est conservée |
 | Un double clic pouvait lancer deux fois une action | Bouton bloqué pendant l'action |
 | « À jour » pouvait s'afficher avant la première analyse | État « analyse » dès le démarrage |
@@ -58,6 +58,7 @@ L'essai « autre disque » dépend du matériel : son exécution n'est pas confi
 
 | Contrôle | Résultat |
 |---|---|
+| Vérification GitHub (Linux) : format, analyse, tests, audit, construction, bout en bout | réussie |
 | `cargo test --workspace` (Linux) | 71 réussis, 0 échec |
 | `smoke.mjs` à 1100 × 720, 1920 × 1080 et 560 × 560 | 103 contrôles réussis |
 | `cargo clippy -D warnings` (Linux et cible Windows) | aucune alerte |
