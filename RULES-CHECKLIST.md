@@ -1,5 +1,5 @@
 # Checklist : Omnivia
-Date : 30/12/2026 · Portée : étapes 07 (retouche, gestion des fichiers) et 08 (partage, impression), à la demande du propriétaire
+Date : 31/12/2026 · Portée : étape 09 (audit, robustesse, performances, finalisation de la bêta), à la demande du propriétaire
 
 ## 1. Profil
 Application de bureau Windows 11, niveau Complexe (L). Données personnelles locales. Aucun réseau dans Omnivia : LocalSend, Gmail et le partage Windows envoient eux-mêmes. Utilisateur : le propriétaire, puis des proches. Interface en français. Skill `personal-ui-design-system` : disponible (chargé à l’étape 01).
@@ -7,13 +7,13 @@ Application de bureau Windows 11, niveau Complexe (L). Données personnelles loc
 ## 2. Critères (DEV-10)
 | Fonction | Critère | Résultat |
 |---|---|---|
-| Retouche | Recadrage, rotation, retournements, luminosité, contraste, saturation, température, exposition, netteté, redimensionnement, aperçu, export JPEG, PNG, WebP, TIFF, BMP ; original intact | VÉRIFIÉ sous Linux : cargo test, smoke.mjs ; NON VÉRIFIÉ sous Windows : essais 1 et 2 |
-| Déplacement | Vers un album, entre albums, à la racine ; aucun écrasement ; autre disque : copie vérifiée puis Corbeille | VÉRIFIÉ sous Linux : cargo test, smoke.mjs ; NON VÉRIFIÉ sous Windows : essais 3 à 5 |
-| Suppression | Retirer de l’album ou Corbeille, avec confirmation ; récupération depuis la Corbeille | VÉRIFIÉ sous Linux (Corbeille simulée) : smoke.mjs ; NON VÉRIFIÉ : Corbeille et restauration, essai 6 |
-| Partage | LocalSend, Gmail, partage de Windows et de proximité ; aucun envoi annoncé comme réussi ; absence gérée | VÉRIFIÉ sous Linux (envoi remplacé par un journal d’essai) : smoke.mjs ; NON VÉRIFIÉ sous Windows : essais 8 à 10 |
-| Impression | Imprimante, copies, format, orientation, ajustement, marges, aperçu, réglages du pilote ; erreurs et annulation | Mise en page VÉRIFIÉE : cargo test, smoke.mjs ; NON VÉRIFIÉ : impression réelle, tester.cmd et essais 11 à 13 |
+| Tests fonctionnels | Les 17 domaines demandés contrôlés | VÉRIFIÉ sous Linux : cargo test (71), smoke.mjs (103) ; Windows jusqu’à l’étape 08 : tester.cmd et essais du propriétaire |
+| Robustesse | Fichiers abîmés, accès refusé, disque retiré, volume, interruption, base endommagée, simultanéité, reprise | VÉRIFIÉ sous Linux : tests robustesse.rs, arrêts brutaux, smoke.mjs ; accès refusé : tester.cmd sous Windows |
+| Performances | Mesurées, sans sacrifier la sûreté des fichiers | VÉRIFIÉ sous Linux : tests/perf/mesure.mjs ; NON VÉRIFIÉ sous Windows |
+| Qualité | Interface conforme, éléments inutiles retirés, erreurs journalisées | VÉRIFIÉ : check_conformity.py, clippy, captures à trois tailles |
+| Rapport final | Terminé, incomplet, tests, problèmes, dépendances, performances, suite | docs/RAPPORT-FINAL.md |
 
-Hors périmètre : étape 09 et suivantes, retouche des vidéos, écrasement de l’original, restauration depuis Omnivia (la Corbeille de Windows s’en charge).
+Hors périmètre : Favoris, Récents, Recherche, installateur, journal d’opérations (signalés comme incomplets). Écart à l’étape 01 : ni installateur ni journal d’opérations ; décision en attente du propriétaire.
 
 ## 3. Risques (SEC-16)
 - Suppression définitive involontaire : REL-03, SEC-12.
@@ -33,7 +33,7 @@ Hors périmètre : étape 09 et suivantes, retouche des vidéos, écrasement de 
 | SEC-02 | REQUIS | oui | Chemins et fichiers choisis par l’utilisateur | La page ne désigne les fichiers que par identifiant ; texte affiché sans innerHTML | Tests de refus | VÉRIFIÉ : cargo test (noms refusés) et smoke.mjs (aucun balisage injecté) |
 | SEC-03 | REQUIS | oui | Application de bureau | Aucune élévation | Lancement en compte standard | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | SEC-07 | REQUIS | oui | Dépendances | Cargo.lock versionné ; bibliothèque EXIF écartée (RUSTSEC-2026-0194 et 0195) | cargo audit | VÉRIFIÉ : cargo audit, 0 vulnérabilité, 4 avis « non maintenu » |
-| SEC-09 | REQUIS | oui | Messages et journaux | Aucun journal persistant dans les prototypes | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
+| SEC-09 | REQUIS | oui | Messages et journaux | Journal local borné, sans chemin ni contenu personnel | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | SEC-12 | DÉFAUT | oui | Suppression | Refus si la Corbeille n’est pas garantie | Test du partage réseau | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | SEC-16 | REQUIS | oui | Risques ci-dessous | Section Risques | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | REL-01 | REQUIS | oui | Appels Windows faillibles | Erreurs remontées à l’interface en français | cargo clippy, tests | VÉRIFIÉ : smoke.mjs (messages d’erreur), clippy |
@@ -41,7 +41,7 @@ Hors périmètre : étape 09 et suivantes, retouche des vidéos, écrasement de 
 | REL-03 | REQUIS | oui | Corbeille | Contrôle préalable et contrôle par le shell ; une autre copie exigée | Tests crates/platform et indexer | VÉRIFIÉ à l’étape 06 : tester.cmd sous Windows (envoi à la Corbeille, partage réseau refusé) ; à rejouer pour les nouvelles actions |
 | REL-11 | REQUIS | oui | Prototypes | Demandes des étapes 07 et 08, rien d’autre | Relecture | NON VÉRIFIÉ : relecture par le propriétaire |
 | REL-14 | DÉFAUT | oui | Résident en zone de notification | Menu Quitter | Essai manuel | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
-| DEV-03 | REQUIS | oui | Moteur d’analyse | Métadonnées, organisation et interface testées sur de vrais fichiers | cargo test, smoke.mjs, docs/ETAPE-07-08.md | VÉRIFIÉ : cargo test sous Linux (68 tests), smoke.mjs (101 contrôles) |
+| DEV-03 | REQUIS | oui | Moteur d’analyse | Métadonnées, organisation et interface testées sur de vrais fichiers | cargo test, smoke.mjs, docs/RAPPORT-FINAL.md | VÉRIFIÉ : cargo test sous Linux (71 tests), smoke.mjs (103 contrôles) |
 | DEV-05 | REQUIS | oui | Objets COM et WinRT | Libération par Drop | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | DEV-09 | REQUIS | oui | Niveau Complexe (L) | Section Profil | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | DEV-10 | REQUIS | oui | Critères de l’étape 02 | Section Critères | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
@@ -65,7 +65,7 @@ Hors périmètre : étape 09 et suivantes, retouche des vidéos, écrasement de 
 | SEC-10 | REQUIS SI APPLICABLE | Non applicable | pas d’application web | - | - | Non applicable |
 | SEC-11 | REQUIS SI APPLICABLE | Non applicable | aucun service | - | - | Non applicable |
 | WIN-01 | DÉFAUT | Non applicable | installateur prévu à l’étape 14 | - | - | Non applicable |
-| LEG-02 | REQUIS SI APPLICABLE | Non applicable | aucune donnée enregistrée par les prototypes | - | - | Non applicable |
+| LEG-02 | REQUIS SI APPLICABLE | Non applicable | données locales de l’utilisateur seul, aucune collecte | - | - | Non applicable |
 
 | LOC-01 | DÉFAUT | oui | Demandé par la règle | ui/i18n/fr.js et en.js | smoke.mjs (bascule en anglais) | VÉRIFIÉ : smoke.mjs |
 | REL-08 | REQUIS SI APPLICABLE | oui | Base versionnée | rusqlite_migration | cargo test | VÉRIFIÉ : cargo test |

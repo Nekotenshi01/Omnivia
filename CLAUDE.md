@@ -1,0 +1,69 @@
+# Omnivia : notes pour Claude
+
+Application Windows 11 de gestion de photos, vidéos et musiques (Rust, Tauri 2, interface
+HTML/CSS/JS sans cadriciel). Bêta : étapes 01 à 09 faites. État détaillé, problèmes connus et
+suite proposée : `docs/RAPPORT-FINAL.md`.
+
+## Façon de travailler voulue par le propriétaire
+
+- Répondre et documenter en **français** ; identifiants de code en anglais ; commentaires et noms
+  de tests en français.
+- Avancer **par étapes**, chacune validée avant la suivante. Aucune fonction non demandée.
+- Skills obligatoires : `personal-system-rules` et `personal-ui-design-system` (compte du
+  propriétaire ; s'ils ne sont pas chargés, le dire). Aperçu et validation avant un nouvel écran.
+  Ne rien dire « vérifié » sans l'avoir exécuté. Tenir `RULES-CHECKLIST.md` à jour avant le code.
+- **Les essais Windows sont lancés par le propriétaire** ; les essais Linux, par Claude ou la CI.
+- Pas de pull request sans demande.
+
+## Décisions fixées à l'étape 01
+
+Albums = dossiers physiques, aucun album virtuel. Aucun original déplacé ou écrasé sans action
+explicite. Suppression = Corbeille de Windows, sinon refus. La musique continue fenêtre fermée.
+Doublons par empreinte du contenu, jamais supprimés automatiquement.
+
+## Structure
+
+| Dossier | Rôle |
+|---|---|
+| `crates/core` | Règles pures (noms, dates, exclusions, file de lecture, mise en page) |
+| `crates/store` | SQLite et migrations |
+| `crates/indexer` | Analyse, surveillance, opérations sur les fichiers |
+| `crates/media` | Métadonnées, miniatures, retouche |
+| `crates/player` | Lecteur musical et conversion par FFmpeg |
+| `crates/platform` | **Seul** code qui appelle Windows (`unsafe`) |
+| `app` | Commandes Tauri |
+| `ui` | Interface ; textes dans `ui/i18n` (français et anglais, mêmes clés) |
+
+## Commandes
+
+```bash
+cargo test --workspace
+```
+
+```bash
+cargo clippy --workspace --all-targets -- -D warnings
+```
+
+```bash
+cargo build --release -p omnivia
+```
+
+Pour lire tous les formats audio, copier `ffmpeg.exe` à côté de `target\release\omnivia.exe`
+(recette : `packaging/ffmpeg/`).
+
+Sous Linux ou WSL, essai de bout en bout :
+
+```bash
+cargo build -p omnivia && dbus-run-session -- xvfb-run -a node tests/e2e/smoke.mjs
+```
+
+Variables d'essai, en version de développement seulement (voir `tests/e2e/smoke.mjs`) :
+`OMNIVIA_DATA_DIR` (aussi en version finale), `OMNIVIA_TEST_TRASH`, `OMNIVIA_TEST_PICK`,
+`OMNIVIA_TEST_SHARE`, `OMNIVIA_TEST_PRINT`, `OMNIVIA_FFMPEG`, `OMNIVIA_E2E_SIZE`.
+
+## Pièges
+
+- Le dépôt Git est au format **SHA-256** (Git 2.42 ou plus récent ; `actions/checkout` ne le gère
+  pas, la CI clone à la main).
+- Une base ne se modifie que par une nouvelle migration `crates/store/src/schema_vN.sql`.
+- Données de l'application : `%LOCALAPPDATA%\io.github.nekotenshi01.omnivia`.
