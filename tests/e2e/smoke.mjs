@@ -643,6 +643,7 @@ try {
   check('déroulement', false, error.message);
 } finally {
   driver.kill();
-  rmSync(root, { recursive: true, force: true });
+  // Le moteur web peut encore écrire son cache : un nettoyage raté n’est pas un échec d’essai.
+  try { rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (error) { console.log(`Dossier d’essai non effacé : ${error.code}`); }
 }
 process.exit(failures.length ? 1 : 0);
