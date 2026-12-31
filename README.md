@@ -3,7 +3,16 @@
 Application Windows de gestion de photos, vidéos et musiques. Les albums sont les
 dossiers du disque, et rien n’est déplacé sans action de votre part.
 
-**État : bêta (étape 11).** Il n’y a pas encore d’installateur.
+**État : version 1.0.0 (étape 12).**
+
+## Installer
+Lancer `Omnivia-setup.exe` (Windows 11, 64 bits). Ni droits d’administrateur ni Internet ; FFmpeg
+est compris. L’installateur n’est pas signé : Windows peut afficher « Windows a protégé votre
+ordinateur ». Comparer d’abord l’empreinte SHA-256 du fichier avec celle fournie à côté.
+
+Désinstaller : Paramètres de Windows, Applications, Applications installées. Vos photos, vidéos et
+musiques ne sont jamais touchées. Les données d’Omnivia (favoris, notes, réglages, copies des
+originaux avant retouche) sont gardées, sauf si vous demandez de les mettre à la Corbeille.
 
 - [Rapport final de la bêta : état, problèmes connus, performances](docs/RAPPORT-FINAL.md)
 - [Analyse et architecture](docs/ARCHITECTURE.md)
@@ -27,6 +36,16 @@ cargo build --release -p omnivia
 ```
 
 L’exécutable est produit dans `target/release/omnivia.exe`.
+
+Installateur (il faut aussi [Inno Setup 7](https://jrsoftware.org/isinfo.php), Node 22 ou plus
+récent, Edge ou Chrome, et `ffmpeg.exe` construit par `packaging/ffmpeg/build.sh`) :
+
+```bash
+powershell -ExecutionPolicy RemoteSigned -File packaging/windows/build.ps1 -Ffmpeg CHEMIN/ffmpeg.exe -FfmpegLicense CHEMIN/FFmpeg-LGPL-2.1.txt
+```
+
+Il est produit dans `target/installateur`, avec son empreinte. Ses couleurs et ses images sont lues
+dans l’interface par `packaging/windows/visuals.mjs`.
 
 Essai de bout en bout (sous Linux, avec WebKitWebDriver, `tauri-driver` et Xvfb) :
 

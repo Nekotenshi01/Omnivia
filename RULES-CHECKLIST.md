@@ -1,5 +1,5 @@
 # Checklist : Omnivia
-Date : 31/12/2026 · Portée : étape 09 (audit, robustesse, performances, finalisation de la bêta), à la demande du propriétaire
+Date : 31/12/2026 · Portée : étapes 09 à 12 (audit, ménage, collections, installateur), à la demande du propriétaire
 
 ## 1. Profil
 Application de bureau Windows 11, niveau Complexe (L). Données personnelles locales. Aucun réseau dans Omnivia : LocalSend, Gmail et le partage Windows envoient eux-mêmes. Utilisateur : le propriétaire, puis des proches. Interface en français. Skill `personal-ui-design-system` : disponible (chargé à l’étape 01).
@@ -14,8 +14,9 @@ Application de bureau Windows 11, niveau Complexe (L). Données personnelles loc
 | Rapport final | Terminé, incomplet, tests, problèmes, dépendances, performances, suite | docs/RAPPORT-FINAL.md |
 | Étape 10 : ménage | Cache et sauvegardes bornés, copies de travail abandonnées retirées, rien d’autre | VÉRIFIÉ : cargo test (menage.rs) sous Windows et Linux |
 | Étape 11 : Recherche, Favoris, Récents | Conformes à l’aperçu validé par le propriétaire le 31/12/2026 | VÉRIFIÉ : cargo test (collections.rs) sous Windows et Linux, smoke.mjs (114) à trois tailles, check_conformity.py |
+| Étape 12 : installateur | Installe, met à jour et retire Omnivia sans administrateur, données gardées, PC rendu comme avant | VÉRIFIÉ sous Windows : essais décrits dans docs/RAPPORT-FINAL.md |
 
-Hors périmètre : installateur, journal d’opérations (signalés comme incomplets). Écart à l’étape 01 : ni installateur ni journal d’opérations ; décision en attente du propriétaire.
+Hors périmètre : journal d’opérations (signalé comme incomplet) ; décision en attente du propriétaire.
 
 ## 3. Risques (SEC-16)
 - Suppression définitive involontaire : REL-03, SEC-12.
@@ -66,7 +67,21 @@ Hors périmètre : installateur, journal d’opérations (signalés comme incomp
 | SEC-05 | REQUIS SI APPLICABLE | Non applicable | aucun compte | - | - | Non applicable |
 | SEC-10 | REQUIS SI APPLICABLE | Non applicable | pas d’application web | - | - | Non applicable |
 | SEC-11 | REQUIS SI APPLICABLE | Non applicable | aucun service | - | - | Non applicable |
-| WIN-01 | DÉFAUT | Non applicable | installateur prévu à l’étape 14 | - | - | Non applicable |
+| WIN-01 | DÉFAUT | oui | Application de bureau | Omnivia-setup.exe (Inno Setup 7) par build.ps1 ; nom sans version, choisi par le propriétaire | Essais de docs/RAPPORT-FINAL.md, étape 12 | VÉRIFIÉ : construction et parcours complet ; PC neuf NON VÉRIFIÉ |
+| WIN-02 | DÉFAUT | oui | Aucun composant machine | PrivilegesRequired=lowest, %LOCALAPPDATA%\Programs\Omnivia | Essais de docs/RAPPORT-FINAL.md, étape 12 | VÉRIFIÉ : aucune élévation ; compte standard NON VÉRIFIÉ |
+| WIN-04 | DÉFAUT | oui | Emplacement libre | FolderProblem | Essais de docs/RAPPORT-FINAL.md, étape 12 | VÉRIFIÉ : Windows, Program Files, racine, dossier de données refusés ; espaces et accents acceptés |
+| WIN-05 | DÉFAUT | oui | Bureau | Case décochée au départ | Essais de docs/RAPPORT-FINAL.md, étape 12 | VÉRIFIÉ : raccourci absent, puis créé, puis retiré |
+| WIN-06 | DÉFAUT | oui | Menu Démarrer | Case cochée au départ | Essais de docs/RAPPORT-FINAL.md, étape 12 | VÉRIFIÉ : raccourci créé, puis retiré |
+| WIN-10 | REQUIS | oui | Désinstallation | Inventaire d’Inno Setup, verrou d’instance | Essais de docs/RAPPORT-FINAL.md, étape 12 | VÉRIFIÉ : inventaire identique avant et après, refus si Omnivia est ouvert |
+| WIN-11 | REQUIS | oui | Données gardées | Question, réponse Non par défaut, Corbeille | Essais de docs/RAPPORT-FINAL.md, étape 12 | VÉRIFIÉ : données gardées en mode muet, envoyées à la Corbeille sur demande |
+| WIN-12 | DÉFAUT | oui | Métadonnées | Version lue dans tauri.conf.json, icône 16 à 256 px | VersionInfo, clé Uninstall | VÉRIFIÉ : Get-Item VersionInfo et clé Uninstall, 1.0.0 et Nekotenshi |
+| INS-02 | REQUIS SI APPLICABLE | oui | Prérequis | Windows 11 x64, WebView2, Omnivia fermé | Essais de docs/RAPPORT-FINAL.md, étape 12 | VÉRIFIÉ : WebView2 absent simulé, Omnivia ouvert ; autre Windows NON VÉRIFIÉ |
+| INS-03 | REQUIS SI APPLICABLE | oui | Installation partielle | Annulation par Inno Setup | Essais de docs/RAPPORT-FINAL.md, étape 12 | VÉRIFIÉ pour un fichier verrouillé ; disque plein NON VÉRIFIÉ |
+| INS-04 | REQUIS SI APPLICABLE | oui | Options | Deux raccourcis, ouverture à la fin | Essais de docs/RAPPORT-FINAL.md, étape 12 | VÉRIFIÉ : chaque raccourci essayé coché puis décoché |
+| INS-05 | REQUIS SI APPLICABLE | oui | Désinstallation | Fichiers installés seulement | Essais de docs/RAPPORT-FINAL.md, étape 12 | VÉRIFIÉ : fichier étranger gardé |
+| INS-06 | REQUIS SI APPLICABLE | oui | Assistant visuel | visuals.mjs : couleurs, images et icône lues dans le rendu à chaque construction ; make_installer_assets.py absent du Skill | visuals.mjs --check, captures | VÉRIFIÉ : visuals.mjs --check et captures ; écart accepté par le propriétaire le 31/12/2026 : accent bleu de l’outil (bouton principal, cases, champ actif) |
+| DST-04 | DÉFAUT | oui | Empreinte | Omnivia-setup.exe.sha256 | build.ps1 | VÉRIFIÉ : build.ps1 écrit et affiche l’empreinte |
+| DST-13 | REQUIS SI APPLICABLE | oui | Données | Hors du dossier d’installation | Essais de docs/RAPPORT-FINAL.md, étape 12 | VÉRIFIÉ : données présentes après réinstallation et désinstallation |
 | LEG-02 | REQUIS SI APPLICABLE | Non applicable | données locales de l’utilisateur seul, aucune collecte | - | - | Non applicable |
 
 | LOC-01 | DÉFAUT | oui | Demandé par la règle | ui/i18n/fr.js et en.js | smoke.mjs (bascule en anglais) | VÉRIFIÉ : smoke.mjs |

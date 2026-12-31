@@ -1,7 +1,7 @@
 # Omnivia : notes pour Claude
 
 Application Windows 11 de gestion de photos, vidéos et musiques (Rust, Tauri 2, interface
-HTML/CSS/JS sans cadriciel). Bêta : étapes 01 à 09 faites. État détaillé, problèmes connus et
+HTML/CSS/JS sans cadriciel). Version 1.0.0 : étapes 01 à 12 faites. État détaillé, problèmes connus et
 suite proposée : `docs/RAPPORT-FINAL.md`.
 
 ## Façon de travailler voulue par le propriétaire
@@ -55,6 +55,9 @@ cargo build --release -p omnivia
 
 Pour lire tous les formats audio, copier `ffmpeg.exe` à côté de `target\release\omnivia.exe`
 (recette : `packaging/ffmpeg/`).
+
+Installateur (`Omnivia-setup.exe`, Inno Setup 7) : `packaging/windows/build.ps1`. Pour l'essayer,
+`-TestSuffix ' Essai'` produit une variante au nom, au dossier et aux données séparés.
 
 Sous Linux ou WSL, essai de bout en bout (paquets `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
 `libayatana-appindicator3-dev`, `webkit2gtk-driver`, `xvfb`, Node 22 ou plus récent, et `cargo install tauri-driver`) :
