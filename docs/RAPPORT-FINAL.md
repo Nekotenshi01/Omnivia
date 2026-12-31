@@ -30,8 +30,6 @@ L'essai « autre disque » dépend du matériel : son exécution n'est pas confi
 
 ## Fonctionnalités incomplètes
 
-- **Favoris, Récents, Recherche** : les entrées du menu existent et annoncent « Non disponible ».
-  Aucune étape ne les a développées.
 - **Installateur** : prévu à l'étape 01, non réalisé. La bêta est un dossier à copier, non signé
   (SmartScreen peut avertir), sans désinstallateur.
 - **Journal d'opérations** : prévu à l'étape 01, non réalisé. La sûreté repose sur « la source reste
@@ -117,6 +115,17 @@ Au démarrage, en arrière-plan :
 Pendant l'analyse, une copie de travail `.omnivia-tmp-…` d'un autre lancement et de plus d'un jour est
 effacée ; l'original reste toujours en place. Essais : `crates/indexer/tests/menage.rs`.
 
+## Étape 11 : Recherche, Favoris et Récents
+
+- **Recherche** : noms, albums, titres, artistes, descriptions, commentaires et dates ; sans tenir
+  compte des accents ni de la casse ; tous les mots doivent être trouvés.
+- **Favoris** : étoile dans la visionneuse (touche S) et sur la fiche. La marque vaut pour toutes les
+  copies d'un contenu et suit le fichier renommé ou déplacé.
+- **Récents** : fichiers ouverts et musiques écoutées, 200 au plus. Effacer la liste ne touche à
+  aucun fichier.
+
+Essais : `crates/indexer/tests/collections.rs` et `tests/e2e/smoke.mjs` (114 contrôles).
+
 ## Problèmes connus
 
 - Après une coupure pendant une copie, un fichier `.omnivia-tmp-…` peut rester un jour ; l'analyse
@@ -142,9 +151,8 @@ effacée ; l'original reste toujours en place. Essais : `crates/indexer/tests/me
 
 ## Recommandations
 
-1. Développer Recherche, Récents et Favoris, ou retirer ces entrées.
-2. Créer l'installateur avec désinstallation, puis signer le programme.
-3. Refaire les mesures de mémoire et de démarrage sous Windows.
+1. Créer l'installateur avec désinstallation, puis signer le programme.
+2. Refaire les mesures de mémoire et de démarrage sous Windows.
 
 ## Essais de l'étape 09 sous Windows
 

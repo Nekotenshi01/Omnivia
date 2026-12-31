@@ -18,6 +18,8 @@ export function createSelection(redraw) {
 
   return {
     get active() { return active; },
+    /** Oublie la sélection sans redessiner. */
+    reset() { active = false; chosen.clear(); },
     /** Propriétés d’une vignette : clic normal ou coche. */
     tile(file, onOpen) {
       if (!active) return { onOpen };

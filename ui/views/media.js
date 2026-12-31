@@ -1,5 +1,6 @@
 // Fiche d’un média. « Dans Omnivia » (base) et « dans le fichier » restent distincts.
 import { el, icon } from '../components/dom.js';
+import { favoriteButton } from '../components/favorite.js';
 import { mediaDate, size } from '../components/format.js';
 import { banner, loading } from '../components/states.js';
 import { ICONS, picture } from '../components/tiles.js';
@@ -25,7 +26,7 @@ const back = (context) => el('div', { class: 'actions' },
 
 const card = (title, ...children) => el('section', { class: 'card' }, el('h2', {}, title), ...children);
 
-function content(context, { detail, file, file_error: fileError, at_root: atRoot, root_path: rootPath }) {
+function content(context, { detail, favorite, file, file_error: fileError, at_root: atRoot, root_path: rootPath }) {
   const { actions } = context;
   const reload = () => load(context);
   const inputs = {};
@@ -131,6 +132,7 @@ function content(context, { detail, file, file_error: fileError, at_root: atRoot
   const action = (id, label, onclick, kind = '') => el('button', { type: 'button', class: `btn ${kind}`.trim(), id, onclick }, label);
   const image = detail.media === 'image';
   const toolbar = el('div', { class: 'player-row start', id: 'file-actions' },
+    favoriteButton(context, detail.id, favorite).node,
     image && action('edit', t('files.edit'), () => context.openTool('edit', detail.id, detail.modified), 'primary'),
     action('share', t('files.share'), () => shareDialog(context, [detail.id])),
     image && action('print', t('files.print'), () => context.openTool('print', detail.id, detail.modified)),

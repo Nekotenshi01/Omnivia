@@ -9,6 +9,7 @@ use omnivia_core::media::Media;
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 
+use crate::library::Folders;
 use crate::{paths, Result, Store};
 
 /// Un fichier présent sur le disque, tel que l’inventaire le décrit.
@@ -118,6 +119,21 @@ pub(crate) const FILES_WITH_ROOT: &str = "files f JOIN folders d ON d.id = f.fol
 
 fn key_bytes(name: &std::ffi::OsStr) -> Vec<u8> {
     paths::encode(Path::new(name))
+}
+
+/// Ajoute à chaque dossier les fichiers de ses sous-dossiers.
+fn add_to_parents(folders: &mut Folders) {
+    let direct: Vec<(Option<i64>, i64)> = folders
+        .values()
+        .filter(|(_, _, count)| *count > 0)
+        .map(|(parent, _, count)| (*parent, *count))
+        .collect();
+    for (mut parent, count) in direct {
+        while let Some((next, _, total)) = parent.and_then(|id| folders.get_mut(&id)) {
+            *total += count;
+            parent = *next;
+        }
+    }
 }
 
 impl Store {
@@ -396,6 +412,11 @@ impl Store {
             },
         )?;
         let filename_date = omnivia_core::date::from_file_name(&l.2);
+        // Marqué entre-temps sous sa nouvelle ligne : le favori suit.
+        self.0.execute(
+            "UPDATE OR IGNORE favorites SET file_id = ?1 WHERE file_id = ?2",
+            [old, new],
+        )?;
         self.0.execute("DELETE FROM files WHERE id = ?1", [new])?;
         self.0.execute(
             "UPDATE files SET folder_id = ?2, name = ?3, display_name = ?4, extension = ?5,
@@ -647,33 +668,32 @@ impl Store {
         Ok(summary)
     }
 
+    /// (parent, nom, fichiers directs) de chaque dossier visible.
+    fn folder_counts(&self) -> Result<Folders> {
+        let mut statement = self.0.prepare(
+            "SELECT d.id, d.parent_id, CASE WHEN d.parent_id IS NULL THEN r.display ELSE d.name END,
+                    (SELECT COUNT(*) FROM files f WHERE f.folder_id = d.id AND f.state <> 'missing')
+             FROM folders d JOIN roots r ON r.id = d.root_id WHERE r.enabled = 1",
+        )?;
+        let rows =
+            statement.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?))))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// De même, sous-dossiers compris.
+    pub(crate) fn folder_totals(&self) -> Result<Folders> {
+        let mut folders = self.folder_counts()?;
+        add_to_parents(&mut folders);
+        Ok(folders)
+    }
+
     /// Un dossier vu comme un album. `None` : les emplacements eux-mêmes.
     /// Les dossiers sans média, à tous les niveaux, sont masqués.
     pub fn album(&self, folder: Option<i64>, offset: i64, limit: i64) -> Result<Album> {
-        // (parent, nom, total) de chaque dossier visible.
-        let mut folders: HashMap<i64, (Option<i64>, String, i64)> = {
-            let mut statement = self.0.prepare(
-                "SELECT d.id, d.parent_id, CASE WHEN d.parent_id IS NULL THEN r.display ELSE d.name END,
-                        (SELECT COUNT(*) FROM files f WHERE f.folder_id = d.id AND f.state <> 'missing')
-                 FROM folders d JOIN roots r ON r.id = d.root_id WHERE r.enabled = 1",
-            )?;
-            let rows =
-                statement.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?))))?;
-            rows.collect::<rusqlite::Result<_>>()?
-        };
+        let mut folders = self.folder_counts()?;
         let covers = self.covers(&folders)?;
         let custom_cover = folder.is_some_and(|id| covers.get(&id).is_some_and(|c| c.2));
-        let direct: Vec<(Option<i64>, i64)> = folders
-            .values()
-            .filter(|(_, _, count)| *count > 0)
-            .map(|(parent, _, count)| (*parent, *count))
-            .collect();
-        for (mut parent, count) in direct {
-            while let Some((next, _, total)) = parent.and_then(|id| folders.get_mut(&id)) {
-                *total += count;
-                parent = *next;
-            }
-        }
+        add_to_parents(&mut folders);
         let mut children: Vec<AlbumFolder> = folders
             .iter()
             .filter(|(_, (parent, _, count))| *parent == folder && *count > 0)

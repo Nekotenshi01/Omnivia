@@ -254,6 +254,7 @@ pub fn start(app: &AppHandle) -> Handle {
         controller.set_shuffle(prefs.shuffle);
         controller.set_repeat(prefs.repeat);
         let mut shown = (None::<String>, false);
+        let mut heard = None;
         loop {
             match inbox.recv_timeout(TICK) {
                 Ok(job) => job(&mut controller),
@@ -262,6 +263,14 @@ pub fn start(app: &AppHandle) -> Handle {
             }
             controller.tick();
             let now = controller.snapshot();
+            // Une piste écoutée compte parmi les fichiers récents.
+            let track = now.track.as_ref().map(|t| t.id);
+            if now.state == State::Playing && track != heard {
+                heard = track;
+                if let Some((store, id)) = store.as_ref().zip(track) {
+                    let _ = store.mark_opened(id);
+                }
+            }
             if let Some(tray) = &tray {
                 let english = store
                     .as_ref()
