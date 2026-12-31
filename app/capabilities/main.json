@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "La page écoute les évènements de l’application ; elle ne peut pas en émettre.",
+  "windows": ["main"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

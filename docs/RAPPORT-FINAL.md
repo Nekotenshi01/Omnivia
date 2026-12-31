@@ -167,6 +167,26 @@ de Retoucher et d'Imprimer, qui garde la musique au lieu du geste de l'écran.
 Non vérifié : la vraie interface sous Windows (WebView2), la mise à jour depuis une 1.0.0 installée,
 un vrai lecteur d'écran.
 
+## Étape 14 : demandes du propriétaire avant la 2.0.0
+
+Liste reçue le 31/12/2026 après un premier essai sur le PC du propriétaire. Résumé pour l'usage :
+`CHANGELOG.md`. Points techniques :
+
+- **Base** : migration `schema_v6.sql` (écoutes, pochettes, exclusion d'un fichier précis).
+- **File d'attente** : dans `crates/player`, en mémoire seulement ; les prioritaires en tête. La liste
+  reprend ensuite à la piste qui suit celle qui jouait.
+- **Écoute comptée** après trente secondes, ou la moitié d'une piste courte.
+- **Spectre** : niveaux réels calculés par FFmpeg, par morceaux de trente secondes, jamais simulés. Il
+  est absent si le format n'est pas dans le FFmpeg livré (WebM, MKV, AVI) ou si les animations sont
+  coupées.
+- **Pochettes** : gardées dans la base, attachées au contenu ; aucun fichier n'est modifié.
+- **« Ouvrir avec »** : inscription par utilisateur, sans jamais prendre la place par défaut. Un fichier
+  hors bibliothèque reçoit un identifiant négatif, en mémoire. Un test compare les extensions de
+  l'installateur à celles de `crates/core`.
+
+Non vérifié : sous Windows, « Ouvrir avec » et la page des applications par défaut après une vraie
+installation, le son de la notification, l'extrait et le spectre d'une vidéo dans WebView2.
+
 ## Problèmes connus
 
 - Après une coupure pendant une copie, un fichier `.omnivia-tmp-…` peut rester un jour ; l'analyse

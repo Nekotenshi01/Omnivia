@@ -520,6 +520,23 @@ impl Store {
                 self.0.execute("DELETE FROM files WHERE id = ?1", [id])?;
             }
         }
+        if matcher.has_files() {
+            let paths: Vec<(i64, PathBuf)> = {
+                let mut statement = self.0.prepare(&format!(
+                    "SELECT f.id, r.path, d.rel_path, f.name FROM {FILES_WITH_ROOT}"
+                ))?;
+                let rows = statement.query_map([], |r| {
+                    let part = |i| r.get::<_, Vec<u8>>(i).map(|bytes| paths::decode(&bytes));
+                    Ok((r.get(0)?, part(1)?.join(part(2)?).join(part(3)?)))
+                })?;
+                rows.collect::<rusqlite::Result<_>>()?
+            };
+            for (id, path) in paths {
+                if matcher.excludes_path(&path.to_string_lossy()) {
+                    self.0.execute("DELETE FROM files WHERE id = ?1", [id])?;
+                }
+            }
+        }
         Ok(())
     }
 

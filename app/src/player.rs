@@ -6,7 +6,7 @@ use std::sync::mpsc::{channel, sync_channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use omnivia_core::queue::Repeat;
+use omnivia_core::queue::{Repeat, Shuffle};
 use omnivia_core::settings::Language;
 use omnivia_player::{system, Command, Controller, Converter, Snapshot, State, Track};
 use omnivia_store::{Song, Store};
@@ -26,15 +26,31 @@ type Job = Box<dyn FnOnce(&mut Controller) + Send>;
 #[serde(default)]
 struct Prefs {
     volume: f64,
-    shuffle: bool,
+    #[serde(deserialize_with = "order")]
+    shuffle: Shuffle,
     repeat: Repeat,
+}
+
+/// La version 1 n’enregistrait que « aléatoire : oui ou non ».
+fn order<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Shuffle, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Written {
+        Old(bool),
+        New(Shuffle),
+    }
+    Ok(match Written::deserialize(from)? {
+        Written::Old(true) => Shuffle::Random,
+        Written::Old(false) => Shuffle::Off,
+        Written::New(shuffle) => shuffle,
+    })
 }
 
 impl Default for Prefs {
     fn default() -> Self {
         Self {
             volume: 1.0,
-            shuffle: false,
+            shuffle: Shuffle::Off,
             repeat: Repeat::Off,
         }
     }
@@ -110,7 +126,7 @@ pub fn tracks(songs: Vec<Song>) -> Vec<Track> {
 }
 
 /// FFmpeg livré à côté du programme. `OMNIVIA_FFMPEG` sert aux essais.
-fn ffmpeg() -> Option<PathBuf> {
+pub fn ffmpeg() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("OMNIVIA_FFMPEG").filter(|_| cfg!(debug_assertions)) {
         return Some(path.into());
     }
@@ -202,7 +218,7 @@ pub fn show_window(app: &AppHandle) {
         } else if let Some(config) = app.config().app.windows.first() {
             WebviewWindowBuilder::from_config(&app, config)
                 .and_then(WebviewWindowBuilder::build)
-                .map(|_| ())
+                .and_then(|window| window.set_focus())
         } else {
             Ok(())
         };
@@ -251,10 +267,11 @@ pub fn start(app: &AppHandle) -> Handle {
             .and_then(|json| serde_json::from_str(&json).ok())
             .unwrap_or_default();
         controller.set_volume(prefs.volume);
-        controller.set_shuffle(prefs.shuffle);
+        controller.set_shuffle(prefs.shuffle, Vec::new());
         controller.set_repeat(prefs.repeat);
         let mut shown = (None::<String>, false);
         let mut heard = None;
+        let mut counted = false;
         loop {
             match inbox.recv_timeout(TICK) {
                 Ok(job) => job(&mut controller),
@@ -271,6 +288,14 @@ pub fn start(app: &AppHandle) -> Handle {
                     let _ = store.mark_opened(id);
                 }
             }
+            // Une écoute compte après trente secondes, ou la moitié d’une piste courte.
+            let due = now.duration_ms > 0 && now.position_ms >= (now.duration_ms / 2).min(30_000);
+            if due && !counted {
+                if let Some((store, id)) = store.as_ref().zip(track) {
+                    let _ = store.mark_played(id);
+                }
+            }
+            counted = due;
             if let Some(tray) = &tray {
                 let english = store
                     .as_ref()
@@ -300,6 +325,17 @@ pub fn start(app: &AppHandle) -> Handle {
     Handle { jobs, snapshot }
 }
 
+/// Écoutes et favoris de la liste en cours, relus dans la base : l’ordre
+/// d’écoute `shuffle` s’y fie.
+pub fn reorder(store: &Store, player: &Handle, shuffle: Shuffle) -> Option<Snapshot> {
+    let ids = player.ask(|c| c.tracks().iter().map(|t| t.id).collect::<Vec<_>>())?;
+    let facts = store.facts(&ids).unwrap_or_default();
+    player.ask(move |c| {
+        c.set_shuffle(shuffle, facts);
+        c.snapshot()
+    })
+}
+
 /// Retient volume, aléatoire et répétition ; pour une playlist, les siens aussi.
 pub fn remember(store: &Store, now: &Snapshot) {
     let prefs = Prefs {
@@ -315,5 +351,26 @@ pub fn remember(store: &Store, now: &Snapshot) {
     if let Some(playlist) = now.playlist {
         // La playlist peut avoir été supprimée pendant la lecture.
         let _ = store.set_playlist_modes(playlist, now.shuffle, now.repeat);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preferences_de_la_version_1_reprises() {
+        let old: Prefs =
+            serde_json::from_str(r#"{"volume":0.4,"shuffle":true,"repeat":"all"}"#).expect("v1");
+        assert_eq!(
+            (old.volume, old.shuffle, old.repeat),
+            (0.4, Shuffle::Random, Repeat::All)
+        );
+        let json = serde_json::to_string(&Prefs {
+            shuffle: Shuffle::Favorites,
+            ..Prefs::default()
+        });
+        let new: Prefs = serde_json::from_str(&json.expect("écriture")).expect("v2");
+        assert_eq!(new.shuffle, Shuffle::Favorites);
     }
 }

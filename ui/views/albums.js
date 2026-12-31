@@ -1,5 +1,6 @@
 // Albums = dossiers physiques, tels quels.
 import { el, icon } from '../components/dom.js';
+import { fileMenu } from '../components/actions.js';
 import { closeDialog, dialogButton, openDialog } from '../components/dialog.js';
 import { createSelection } from '../components/selection.js';
 import { date, size } from '../components/format.js';
@@ -36,19 +37,19 @@ async function add(context) {
       }, 'primary', 'add-confirm')));
 }
 
+export const currentFolder = () => folder;
+
 /** Dossier à montrer à la prochaine ouverture de la vue. */
 export function showFolder(id) {
-  folder = id;
-  pages = 1;
-}
-
-function open(context, id) {
+  // Le même dossier garde ce qui était déjà affiché, et sa sélection.
+  if (id === folder) return;
   folder = id;
   pages = 1;
   selection.reset();
-  // Un autre dossier est un autre écran : en-tête et Capsule repartent de zéro.
-  context.navigate('albums');
 }
+
+// Un autre dossier est un autre écran : en-tête et Capsule repartent de zéro.
+const open = (context, id) => context.openAlbum(id);
 
 async function load(context) {
   latest = context;
@@ -66,7 +67,7 @@ async function load(context) {
     if (!context.isCurrent()) return;
     // Un compte rendu affiché survit au changement d’écran.
     const messages = [...document.getElementById('banner').childNodes];
-    open(context, null);
+    context.openAlbum(null, { replace: true });
     document.getElementById('banner').replaceChildren(...messages);
     return;
   }
@@ -88,7 +89,6 @@ function content(context, { trail, folders, files, total_files: total, custom_co
     context.header({
       title: shortName(current[1]),
       subtitle: t('albums.count', { count: total }),
-      back: () => open(context, trail.at(-2)?.[0] ?? null),
       actions: selection.active ? [] : [
         button('slideshow-open', 'play', t('slideshow.open'), () => context.openSlideshow(folder, shortName(current[1])), 'primary'),
         button('add-files', 'plus', t('files.add'), () => add(context)),
@@ -98,6 +98,7 @@ function content(context, { trail, folders, files, total_files: total, custom_co
   }
   // Images et vidéos s’ouvrent dans la visionneuse, qui parcourt tout l’album.
   const visual = files.filter((file) => file.media !== 'audio');
+  const reload = () => { shown = ''; load(context); };
   const albums = folders.map((child) => tile(context, {
     id: child.cover?.[0] ?? null,
     key: `album-${child.id}`,
@@ -118,6 +119,7 @@ function content(context, { trail, folders, files, total_files: total, custom_co
       `${size(file.size)} · ${t('albums.modified', { date: date(file.modified) })}`,
       file.state !== 'present' && t(`problem.${file.state === 'online' ? 'online' : 'unreadable'}`),
     ],
+    menu: selection.active ? undefined : fileMenu(context, file, reload),
     ...selection.tile(file, (event) => (file.media === 'audio' ? context.openMedia(file.id, album) : context.openViewer(visual, visual.indexOf(file), album, event))),
   }));
   if (!albums.length && !items.length) {

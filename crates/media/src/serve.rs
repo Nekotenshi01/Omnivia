@@ -40,6 +40,12 @@ pub fn mime(path: &Path) -> Option<&'static str> {
         "mpg" | "mpeg" => "video/mpeg",
         "3gp" => "video/3gpp",
         "mts" | "m2ts" => "video/mp2t",
+        "mp3" => "audio/mpeg",
+        "m4a" => "audio/mp4",
+        "aac" => "audio/aac",
+        "flac" => "audio/flac",
+        "wav" => "audio/wav",
+        "ogg" | "opus" => "audio/ogg",
         _ => return None,
     })
 }

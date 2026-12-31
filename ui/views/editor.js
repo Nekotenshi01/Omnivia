@@ -4,6 +4,7 @@ import { el, icon } from '../components/dom.js';
 import { control } from '../components/player.js';
 import { empty, loading } from '../components/states.js';
 import { segmented } from '../components/tiles.js';
+import { fill, slider } from '../components/range.js';
 import { t } from '../i18n.js';
 
 const SLIDERS = ['brightness', 'contrast', 'saturation', 'temperature', 'exposure', 'sharpness'];
@@ -180,7 +181,7 @@ function build(context, host, info) {
   };
 
   const sliders = SLIDERS.map((name) => {
-    const input = el('input', { type: 'range', id: `edit-${name}`, min: name === 'sharpness' ? '0' : '-100', max: '100', step: '1', value: '0' });
+    const input = slider({ id: `edit-${name}`, min: name === 'sharpness' ? '0' : '-100', max: '100', step: '1', value: '0' });
     const value = el('span', { class: 'meta' }, '0');
     input.addEventListener('input', () => { edit[name] = Number(input.value); value.textContent = input.value; preview(); });
     return { input, value, node: el('label', { class: 'slider' }, el('span', {}, t(`editor.${name}`), value), input) };
@@ -212,7 +213,7 @@ function build(context, host, info) {
     edit = neutral();
     ratio = null;
     ratios.mark('none');
-    sliders.forEach(({ input, value }) => { input.value = '0'; value.textContent = '0'; });
+    sliders.forEach(({ input, value }) => { input.value = '0'; fill(input); value.textContent = '0'; });
     drawCrop();
     preview();
   };
@@ -258,7 +259,7 @@ function build(context, host, info) {
 
 export default {
   render: (context) => {
-    context.header({ title: t('files.edit'), subtitle: '', back: context.closeTool });
+    context.header({ title: t('files.edit'), subtitle: '' });
     const host = el('div', { class: 'stack' }, loading());
     context.actions.call('edit_open', { id: context.tool.id }).then((info) => {
       if (info) build(context, host, info);

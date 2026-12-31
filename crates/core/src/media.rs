@@ -66,4 +66,13 @@ mod tests {
         assert_eq!(Media::from_extension("ts"), None);
         assert_eq!(Media::from_extension("docx"), None);
     }
+
+    #[test]
+    fn installateur_propose_les_memes_extensions() {
+        let script = include_str!("../../../packaging/windows/omnivia.iss");
+        for (name, list) in [("Images", IMAGES), ("Videos", VIDEOS), ("Audios", AUDIOS)] {
+            let line = format!("#define {name} \"{}\"", list.join(" "));
+            assert!(script.lines().any(|l| l == line), "attendu : {line}");
+        }
+    }
 }

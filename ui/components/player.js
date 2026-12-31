@@ -1,10 +1,14 @@
 // Éléments communs à la visionneuse, au lecteur et au diaporama.
 import { el, icon } from './dom.js';
+import { t } from '../i18n.js';
 
 /** Bouton à icône, nommé pour les lecteurs d’écran et l’infobulle. */
 export function control(id, iconName, label, onClick) {
   return el('button', { type: 'button', class: 'btn ghost icon-only', id, 'data-tip': label, 'aria-label': label, onclick: onClick }, icon(iconName));
 }
+
+/** Flèche de retour, dans un cercle bien visible. */
+export const backButton = (onClick) => el('button', { type: 'button', class: 'btn icon-only back', id: 'back', 'data-tip': t('action.back'), 'aria-label': t('action.back'), onclick: onClick }, icon('back'));
 
 export const clock = (seconds) => {
   const s = Math.max(0, Math.floor(seconds || 0));

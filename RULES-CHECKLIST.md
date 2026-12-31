@@ -84,6 +84,8 @@ Hors périmètre : journal d’opérations (signalé comme incomplet) ; décisio
 | DST-13 | REQUIS SI APPLICABLE | oui | Données | Hors du dossier d’installation | Essais de docs/RAPPORT-FINAL.md, étape 12 | VÉRIFIÉ : données présentes après réinstallation et désinstallation |
 | LEG-02 | REQUIS SI APPLICABLE | Non applicable | données locales de l’utilisateur seul, aucune collecte | - | - | Non applicable |
 
+| SEC-02 | REQUIS | oui | Étape 14 : chemins reçus de Windows | Identifiant négatif en mémoire, seulement pour un chemin réellement reçu ; extension vérifiée | cargo test (opened.rs), smoke.mjs | VÉRIFIÉ : cargo test, smoke.mjs ; parcours Windows réel NON VÉRIFIÉ |
+| WIN-10 | REQUIS | oui | Étape 14 : associations de fichiers | Clés par utilisateur, retirées à la désinstallation, aucune valeur par défaut imposée | cargo test (extensions du .iss), essai manuel | NON VÉRIFIÉ : installation et désinstallation réelles |
 | LOC-01 | DÉFAUT | oui | Demandé par la règle | ui/i18n/fr.js et en.js | smoke.mjs (bascule en anglais) | VÉRIFIÉ : smoke.mjs |
 | REL-08 | REQUIS SI APPLICABLE | oui | Base versionnée | rusqlite_migration | cargo test | VÉRIFIÉ : cargo test |
 | DSK-01 | REQUIS | oui | Données hors installation | app_local_data_dir | Essai Windows | NON VÉRIFIÉ : essai Windows |

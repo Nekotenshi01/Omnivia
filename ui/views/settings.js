@@ -18,6 +18,7 @@ const switchButton = (props) => el('button', { type: 'button', class: 'switch', 
 export function buildSettings(host, actions) {
   const motion = switchButton({ id: 'motion' });
   const dateFromName = switchButton({ id: 'date-from-name' });
+  const analysisNotice = switchButton({ id: 'analysis-notice' });
   const roots = el('ul', { class: 'list', id: 'roots' });
   const exclusions = el('ul', { class: 'list', id: 'exclusions' });
 
@@ -44,12 +45,17 @@ export function buildSettings(host, actions) {
           el('div', { class: 'swatches', role: 'group', 'aria-labelledby': 'label-accent' }, ...ACCENTS.map(([value, name]) => el('button', { type: 'button', class: 'swatch', 'data-accent': value, 'data-color-name': name }))),
           el('label', { class: 'chip' }, el('i', {}), el('span', { i18n: 'settings.customAccent' }), el('input', { type: 'color', class: 'color-input', 'data-token': '--accent' })))),
       el('div', { class: 'setting-row' }, el('b', { i18n: 'settings.motion' }), motion),
+      el('div', { class: 'setting-row' }, el('b', { i18n: 'settings.analysisNotice' }), analysisNotice),
       segmented('settings.language', 'data-lang-set', [['fr', null, 'Français'], ['en', null, 'English']])),
     el('section', { class: 'card' },
       el('h2', { i18n: 'settings.dates' }),
       el('p', { class: 'meta', i18n: 'settings.datesHelp' }),
       el('div', { class: 'setting-row' }, el('b', { i18n: 'settings.dateFromName' }), dateFromName),
       segmented('settings.datePriority', 'data-priority-set', [['embedded', 'settings.priorityEmbedded'], ['filename', 'settings.priorityFilename']])),
+    el('section', { class: 'card' },
+      el('h2', { i18n: 'settings.defaultApp' }),
+      el('p', { class: 'meta', i18n: 'settings.defaultAppHelp' }),
+      el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn', id: 'default-apps', i18n: 'settings.defaultAppOpen', onclick: () => actions.call('open_default_apps') }))),
     el('section', { class: 'card' },
       el('h2', { i18n: 'settings.locations' }),
       el('p', { class: 'meta', i18n: 'settings.locationsHelp' }),
@@ -64,7 +70,7 @@ export function buildSettings(host, actions) {
       patternForm('extension', 'settings.excludeExtension')),
     el('p', { class: 'meta', id: 'about' }),
   );
-  return { motion, dateFromName };
+  return { motion, dateFromName, analysisNotice };
 }
 
 export function fillSettings(state, actions) {
@@ -73,6 +79,10 @@ export function fillSettings(state, actions) {
   fromName.setAttribute('aria-checked', String(state.settings.dateFromName));
   fromName.classList.toggle('is-active', state.settings.dateFromName);
   document.querySelectorAll('[data-priority-set]').forEach((button) => button.classList.toggle('is-active', button.dataset.prioritySet === state.settings.datePriority));
+  const notice = document.getElementById('analysis-notice');
+  notice.setAttribute('aria-label', t('settings.analysisNotice'));
+  notice.setAttribute('aria-checked', String(state.settings.analysisNotice));
+  notice.classList.toggle('is-active', state.settings.analysisNotice);
   document.getElementById('motion').setAttribute('aria-label', t('settings.motion'));
   document.getElementById('motion').setAttribute('aria-checked', String(!state.settings.reducedMotion));
   document.getElementById('motion').classList.toggle('is-active', !state.settings.reducedMotion);

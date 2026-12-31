@@ -35,7 +35,7 @@ fn with_store<T>(
 }
 
 /// L’analyse reprend avec les nouveaux emplacements et exclusions.
-fn reload(library: &Library) {
+pub(crate) fn reload(library: &Library) {
     if let Some(indexer) = &library.indexer {
         indexer.reload();
     }
@@ -130,6 +130,8 @@ const PAGE: i64 = 200;
 pub struct Index {
     status: Status,
     summary: Summary,
+    /// Pochettes choisies : fichier et moment du choix.
+    artworks: std::collections::HashMap<i64, i64>,
 }
 
 #[tauri::command]
@@ -139,6 +141,7 @@ pub async fn get_index(library: State<'_, Library>) -> Answer<Index> {
         Ok(Index {
             status,
             summary: store.summary()?,
+            artworks: store.artworks()?,
         })
     })
 }

@@ -16,11 +16,34 @@ notes de la version 1.0.0 sont conservés.
 - **Images et Vidéos** : fichiers groupés par mois.
 - **Musique** : pochettes dans les listes, et un onglet « Lecture en cours » avec la pochette en grand.
 - **Couleur d’accentuation libre** : six couleurs proposées, ou celle de votre choix.
+- **Ouvrir avec Omnivia** : l’application figure dans « Ouvrir avec » de Windows et peut être choisie
+  par défaut pour les photos, vidéos et musiques. Un fichier hors de vos dossiers s’ouvre sans entrer
+  dans la bibliothèque.
+- **Clic droit** sur une photo, une vidéo ou une musique : favori, retoucher, imprimer, partager,
+  déplacer, supprimer ; et pour la musique, file d’attente, priorité, extrait et pochette.
+- **Barre d’actions au-dessus de l’image** : favori, retoucher, imprimer, partager, déplacer, supprimer.
+- **Retirer d’Omnivia** : un fichier peut quitter la bibliothèque sans être supprimé du disque.
+- **Flèche de retour cerclée** sur chaque page : elle ramène à la page précédente, à la même place.
+- **Informations** plus complètes : type, définition, appareil, objectif, réglages, lieu, copies, dossier.
+- **File d’attente** : une liste temporaire, lue avant la suite. « Lecture en cours » montre la file ou
+  la liste.
+- **Priorité** : les pistes prioritaires passent d’abord, même en aléatoire, puis la lecture reprend.
+- **Ordre d’écoute** : aléatoire, les moins écoutées d’abord, ou favoris uniquement.
+- **Extrait** de vingt secondes, sans changer la liste.
+- **Disque qui tourne** avec la pochette, et **spectre du son** dans la Capsule et sur la piste écoutée.
+- **Pochettes** au choix pour une playlist, une musique ou une vidéo ; vos fichiers ne changent pas.
+- **Fin d’analyse** annoncée par une notification et un son, désactivables dans Paramètres.
 
 ### Modifié
 - Nouvelle police (Hanken Grotesk), nouvelles icônes, nouvelles animations, thèmes sombre et clair
   refaits.
-- **Répétition, arrêt et volume** de la musique sont dans Musique › Lecture en cours.
+- **Volume** dans la Capsule, pour la musique et la vidéo : une barre verticale sort de l’icône.
+- La progression d’une vidéo est aussi dans la Capsule.
+- Toutes les barres se remplissent jusqu’au curseur.
+- Un clic sur une piste la lit.
+- **Répétition et arrêt** de la musique sont dans Musique › Lecture en cours.
+- Le champ **Date** montre la date utilisée par Omnivia ; elle n’est enregistrée que si vous la changez.
+- « Ajouter à une playlist » propose d’en créer une.
 - « Réduire les animations » devient « Animations » : même réglage, formulé à l’endroit.
 - Retouche et impression : l’aperçu reste visible à côté des réglages.
 - Nouvelle icône de l’application et nouvelles images de l’installateur.

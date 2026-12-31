@@ -82,6 +82,8 @@ pub struct Settings {
     /// Reconnaître une date écrite dans le nom des fichiers.
     pub date_from_name: bool,
     pub date_priority: DatePriority,
+    /// Prévenir, avec un son, quand l’analyse est finie.
+    pub analysis_notice: bool,
 }
 
 impl Default for Settings {
@@ -93,6 +95,7 @@ impl Default for Settings {
             language: Language::default(),
             date_from_name: true,
             date_priority: DatePriority::default(),
+            analysis_notice: true,
         }
     }
 }
@@ -146,6 +149,7 @@ mod tests {
             language: Language::En,
             date_from_name: false,
             date_priority: DatePriority::Filename,
+            analysis_notice: true,
         };
         assert_eq!(settings, expected);
     }

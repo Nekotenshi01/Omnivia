@@ -4,7 +4,7 @@ import { banner, errorBanner, loading } from './components/states.js';
 import { setLanguage, t } from './i18n.js';
 import home from './views/home.js';
 import { images, videos } from './views/library.js';
-import music, { showTab } from './views/music.js';
+import music, { currentTab, showTab } from './views/music.js';
 import { byMouse, restoreFocus } from './components/focus.js';
 import { createCapsule } from './components/capsule.js';
 import { createDock } from './components/dock.js';
@@ -12,13 +12,17 @@ import albums from './views/albums.js';
 import { favorites, recent, search } from './views/collections.js';
 import duplicates from './views/duplicates.js';
 import media from './views/media.js';
-import { control, isFullscreen, setFullscreen } from './components/player.js';
+import { backButton, isFullscreen, setFullscreen } from './components/player.js';
+import { closeMenu } from './components/menu.js';
+import { connect } from './components/spectrum.js';
+import { stopExcerpt } from './components/excerpt.js';
+import { toast } from './components/toast.js';
 import viewer from './views/viewer.js';
 import editor from './views/editor.js';
 import printing from './views/print.js';
 import { isDialogOpen } from './components/dialog.js';
 import slideshow from './views/slideshow.js';
-import { showFolder } from './views/albums.js';
+import { currentFolder, showFolder } from './views/albums.js';
 import { buildSettings, fillSettings } from './views/settings.js';
 
 const settingsView = { id: 'settings', icon: 'sliders' };
@@ -30,6 +34,9 @@ const invoke = (command, args) => window.__TAURI__.core.invoke(command, args);
 let state = null;
 let index = null;
 let current = home;
+// Écrans quittés, du plus ancien au plus récent : la flèche de retour les reprend.
+const past = [];
+const PAST = 50;
 // Fiche ouverte par-dessus la vue courante : { id, album } ou null.
 let detail = null;
 // Retouche ou impression d’une image : { kind, id, modified } ou null.
@@ -50,17 +57,20 @@ let capsule = null;
 let entering = false;
 let returning = null;
 
-const thumb = (id, size, version) => window.__TAURI__.core.convertFileSrc(`${id}-${size}-${version}`, 'thumb');
+/** Moment où la pochette d’un fichier a été choisie, s’il en a une. */
+const artwork = (id) => index?.artworks?.[id];
+// Une pochette changée est une autre image : son moment complète l’adresse.
+const thumb = (id, size, version) => window.__TAURI__.core.convertFileSrc(`${id}-${size}-${version}${artwork(id) ?? ''}`, 'thumb');
 const source = (id, version) => window.__TAURI__.core.convertFileSrc(`${id}-${version}`, 'media');
 const context = () => {
   const mine = generation;
   const live = (action) => (...args) => (mine === generation ? action(...args) : undefined);
   return {
-    state, index, navigate, invoke, actions, thumb, source, detail, openMedia, closeMedia,
-    markOpened, viewer: viewing, openViewer, showItem, closeViewer, openAlbum,
+    state, index, navigate, invoke, actions, thumb, artwork, source, detail, openMedia, goBack,
+    markOpened, viewer: viewing, openViewer, showItem, openAlbum, dropItem, updateItem, refreshState,
     slideshow: show, openSlideshow, runSlideshow, playFrom, closeSlideshow,
     player: dock,
-    tool, openTool, closeTool,
+    tool, openTool,
     rerender: refresh,
     isCurrent: () => mine === generation,
     header: live(setHeader),
@@ -71,11 +81,10 @@ const context = () => {
   };
 };
 
-/** En-tête de l’écran : un nom, une ligne, un retour et une ou deux commandes. */
-function setHeader({ title, subtitle, back, actions: commands } = {}) {
+/** En-tête de l’écran : un nom, une ligne et une ou deux commandes. */
+function setHeader({ title, subtitle, actions: commands } = {}) {
   if (title !== undefined) $('title').textContent = title;
   if (subtitle !== undefined) $('subtitle').textContent = subtitle;
-  if (back) $('header-back').replaceChildren(control('back', 'left', t('action.back'), back));
   if (commands) $('header-actions').replaceChildren(...commands.filter(Boolean));
 }
 
@@ -83,6 +92,8 @@ function setHeader({ title, subtitle, back, actions: commands } = {}) {
 const screen = () => (tool && (tool.kind === 'print' ? printing : editor)) || (detail && media) || (viewing && viewer) || (show && slideshow) || current;
 
 function leave() {
+  closeMenu(false);
+  stopExcerpt();
   leaving.forEach((fn) => fn());
   leaving = [];
   keys = null;
@@ -125,7 +136,8 @@ function render() {
   $('settings').hidden = !inSettings || !state;
   $('view').hidden = inSettings && !!state;
   leave();
-  $('header-back').replaceChildren();
+  // La visionneuse porte sa propre flèche, au-dessus de l’image.
+  $('header-back').replaceChildren(...(past.length && screen() !== viewer ? [backButton(() => goBack())] : []));
   setHeader({ title: t(`nav.${current.id}`), subtitle: t(`${current.id}.subtitle`), actions: [] });
   $('pane').classList.toggle('is-immersive', !!state && (screen() === viewer || (screen() === slideshow && !!show.slides)));
   if (!state) return;
@@ -145,7 +157,14 @@ function render() {
 function arrived() {
   if (returning) {
     const { id, scroll, from } = returning;
-    const target = $('view').querySelector(`[data-id="${id}"], #sheet-${id}`);
+    const here = $('view').querySelector('.media, .song, .card, .tile, .empty:not([aria-busy])');
+    const target = id && $('view').querySelector(`[data-id="${id}"], #play-${id}`);
+    if (!id && here) {
+      returning = null;
+      entering = false;
+      $('pane').scrollTop = scroll;
+      return;
+    }
     if (target) {
       returning = null;
       entering = false;
@@ -174,38 +193,92 @@ function glide(node, from) {
   window.DS.animate(node, [{ transform: `translate(${x}px, ${y}px) scale(${scale})` }, { transform: 'none' }]);
 }
 
-// La fiche remplace la visionneuse : un renommage ou une suppression périmerait sa liste.
+/** L’écran affiché, tel qu’on pourra le retrouver. */
+const place = () => ({
+  view: current, folder: currentFolder(), tab: currentTab(), viewing, detail, show, tool,
+  scroll: $('pane').scrollTop,
+});
+
+const same = (a, b) => ['view', 'viewing', 'detail', 'show', 'tool'].every((key) => a[key] === b[key])
+  && (a.view.id !== 'albums' || a.folder === b.folder) && (a.view.id !== 'music' || a.tab === b.tab);
+
+/** Retient l’écran que l’on quitte. */
+function remember(from = place()) {
+  past.push(from);
+  if (past.length > PAST) past.shift();
+}
+
+/** Retour à l’écran précédent, là où on l’avait laissé. */
+function goBack() {
+  const left = place();
+  const to = past.pop();
+  if (!to) return;
+  const item = left.viewing && !left.detail && !left.tool ? left.viewing.list[left.viewing.index] : null;
+  const from = item && $('stage')?.querySelector('img')?.getBoundingClientRect();
+  ({ viewing, detail, show, tool } = to);
+  showFolder(to.folder);
+  showTab(to.tab);
+  setView(to.view);
+  const id = item?.id ?? left.detail?.id ?? left.tool?.id ?? (left.folder && left.folder !== to.folder ? `album-${left.folder}` : null);
+  returning = screen() === current ? { id, scroll: to.scroll, from } : null;
+  refresh();
+  $('nav').querySelector('.is-active')?.scrollIntoView({ block: 'nearest' });
+  // Un écran déjà prêt, comme les paramètres, ne passe pas par l’observateur.
+  if (screen() === settingsView) { returning = null; $('pane').scrollTop = to.scroll; }
+}
+
 function openMedia(id, album = null) {
-  // Au retour, on retrouve le fichier à sa place dans la liste.
-  const back = { id, scroll: viewing ? viewing.scroll : $('pane').scrollTop };
+  remember();
   viewing = null;
-  detail = { id, album, back };
+  detail = { id, album };
   markOpened(id);
   refresh();
+}
+
+/** Reporte un nouveau nom ou une nouvelle version dans les listes gardées pour le retour. */
+function updateItem(id, changes) {
+  [viewing, ...past.map((one) => one.viewing)].forEach((one) => one?.list.forEach((item) => { if (item.id === id) Object.assign(item, changes); }));
+}
+
+const without = (one, id) => {
+  if (!one) return one;
+  const at = one.list.findIndex((item) => item.id === id);
+  if (at < 0) return one;
+  const list = one.list.filter((item) => item.id !== id);
+  return list.length ? { ...one, list, index: Math.min(one.index - (at < one.index ? 1 : 0), list.length - 1) } : null;
+};
+
+/** Le fichier n’est plus là : la visionneuse passe au suivant, sinon on revient en arrière. */
+function dropItem(id) {
+  const kept = past.map((one) => ({ ...one, lost: one.detail?.id === id || one.tool?.id === id, viewing: without(one.viewing, id), was: one.viewing }))
+    .filter((one) => !one.lost && !(one.was && !one.viewing && !one.detail && !one.tool));
+  past.splice(0, past.length, ...kept.map(({ lost, was, ...one }) => one));
+  if (viewing && !detail && !tool) {
+    viewing = without(viewing, id);
+    if (viewing) { refresh(); return; }
+  }
+  if (past.length) goBack(); else navigate(current.id);
+}
+
+/** Relit l’état et l’index après une pochette choisie ou un fichier retiré. */
+async function refreshState() {
+  [state, index] = await Promise.all([invoke('get_state').catch(() => state), invoke('get_index').catch(() => index)]);
+  dock?.draw(true);
 }
 
 /** Retenu parmi les fichiers récents ; un échec ne gêne pas l’ouverture. */
 const markOpened = (id) => invoke('mark_opened', { id }).catch(() => {});
 
-function closeMedia() {
-  returning = detail?.back ?? null;
-  detail = null;
-  refresh();
-}
-
 function openTool(kind, id, modified) {
+  remember();
   tool = { kind, id, modified };
-  refresh();
-}
-
-function closeTool() {
-  tool = null;
   refresh();
 }
 
 function openViewer(list, at, album = null, event = null) {
   const from = event?.currentTarget?.querySelector('.thumb')?.getBoundingClientRect();
-  viewing = { list, index: at, album, scroll: $('pane').scrollTop };
+  remember();
+  viewing = { list, index: at, album };
   refresh();
   const image = $('stage')?.querySelector('img');
   if (from && image) image.addEventListener('load', () => glide(image, from), { once: true });
@@ -216,14 +289,8 @@ function showItem(at) {
   refresh();
 }
 
-function closeViewer() {
-  const from = $('stage')?.querySelector('img')?.getBoundingClientRect();
-  returning = { id: viewing.list[viewing.index].id, scroll: viewing.scroll, from };
-  viewing = null;
-  refresh();
-}
-
 function openSlideshow(folder, name) {
+  remember();
   show = { folder, name, slides: null };
   refresh();
 }
@@ -236,31 +303,40 @@ function runSlideshow(slides, random) {
 /** Diaporama des images de la visionneuse, à partir de celle qui est affichée. */
 function playFrom() {
   const slides = viewing.list.filter((item) => item.media !== 'video');
-  show = { slides, random: false, at: slides.indexOf(viewing.list[viewing.index]), back: viewing };
+  remember();
+  show = { slides, random: false, at: slides.indexOf(viewing.list[viewing.index]), origin: true };
   viewing = null;
   refresh();
 }
 
 /** `slide` : l’image affichée, retrouvée dans la visionneuse si l’on en vient. */
 function closeSlideshow(slide) {
-  const { back } = show;
-  show = null;
-  if (back) viewing = { ...back, index: Math.max(0, back.list.indexOf(slide)) };
-  refresh();
+  const back = past.at(-1);
+  if (show.origin && back?.viewing) back.viewing = { ...back.viewing, index: Math.max(0, back.viewing.list.indexOf(slide)) };
+  goBack();
 }
 
-function openAlbum(folder) {
+function openAlbum(folder, { replace = false } = {}) {
+  const from = place();
   showFolder(folder);
-  navigate('albums');
+  enter('albums', replace ? null : from);
 }
 
-function navigate(id) {
+function setView(view) {
+  current = view;
+  $('nav').querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('is-active', item.dataset.viewId === current.id));
+}
+
+const navigate = (id) => enter(id, place());
+
+/** `from` : l’écran quitté, retenu s’il diffère de celui qui s’ouvre. */
+function enter(id, from) {
   tool = null;
   detail = null;
   viewing = null;
   show = null;
-  current = VIEWS.find((view) => view.id === id) ?? home;
-  $('nav').querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('is-active', item.dataset.viewId === current.id));
+  setView(VIEWS.find((view) => view.id === id) ?? home);
+  if (from && !same(from, place())) remember(from);
   $('banner').replaceChildren();
   entering = true;
   returning = null;
@@ -276,8 +352,9 @@ function navigate(id) {
 let dock = null;
 
 function showQueue() {
+  const from = place();
   showTab('now');
-  navigate('music');
+  enter('music', from);
 }
 
 // --- Actions ------------------------------------------------------------------
@@ -290,6 +367,8 @@ const actions = {
   /** Exécute une commande qui renvoie le nouvel état. Retourne vrai en cas de succès. */
   async run(command, args) {
     $('banner').replaceChildren();
+    // Un emplacement ajouté ou réactivé se lit : la fin de cette analyse s’annonce.
+    if (command === 'add_root' || (command === 'set_root_enabled' && args.enabled)) expectEnd();
     // Un autre écran ouvert entre-temps garde ce qui y est saisi.
     const mine = generation;
     const redraw = () => { if (mine === generation || [home, settingsView].includes(screen())) render(); };
@@ -305,6 +384,7 @@ const actions = {
   },
   /** Lance ou interrompt l’analyse. */
   async analysis(command) {
+    if (command === 'start_analysis') expectEnd(); else awaited = null;
     try {
       await invoke(command);
     } catch (code) {
@@ -377,7 +457,8 @@ function applyLanguage(language) {
   window.DS.refresh();
 }
 
-function bindSettings({ motion, dateFromName }) {
+function bindSettings({ motion, dateFromName, analysisNotice }) {
+  analysisNotice.addEventListener('ds:switch', ({ detail }) => saveSettings({ analysisNotice: detail.on }));
   // Le design system applique le choix et l’annonce ; l’application l’enregistre.
   let later = null;
   document.documentElement.addEventListener('ds:change', ({ detail: { key, value } }) => {
@@ -407,12 +488,29 @@ function bindSettings({ motion, dateFromName }) {
 // --- Suivi de l’analyse --------------------------------------------------------
 
 let timer = null;
+// Analyse dont la fin sera annoncée : { at, seen }. Un fichier ajouté au fil de l’eau n’en est pas une.
+let awaited = null;
+// Une analyse très courte peut se finir entre deux interrogations.
+const SHORT_MS = 1500;
+const expectEnd = () => { awaited = { at: performance.now(), seen: false }; };
+
+function announceEnd() {
+  if (!awaited || !index) return;
+  const { phase } = index.status;
+  if (['scanning', 'analyzing'].includes(phase)) { awaited.seen = true; return; }
+  if (phase === 'idle' && !awaited.seen && performance.now() - awaited.at < SHORT_MS) return;
+  awaited = null;
+  if (phase !== 'idle' || index.status.error || !state?.settings.analysisNotice) return;
+  const { images: photos, videos: films, audios } = index.summary;
+  toast(t('notice.done'), t('notice.count', { count: photos + films + audios }));
+}
 
 /** Interroge le moteur ; plus souvent pendant qu’il travaille. */
 async function refreshIndex() {
   clearTimeout(timer);
   try {
     index = await invoke('get_index');
+    announceEnd();
     if (state && screen() === current) current.update?.(context());
   } catch (code) {
     index = null;
@@ -437,6 +535,23 @@ function offerFreshDatabase() {
   }, t('recovery.action'))));
 }
 
+// --- Fichiers confiés par Windows (« Ouvrir avec », double clic) ---------------
+
+let incoming = null;
+const GATHER_MS = 400;
+
+async function openIncoming() {
+  const files = await invoke('take_opened').catch(() => []);
+  const visual = files.filter((file) => file.media !== 'audio');
+  const songs = files.filter((file) => file.media === 'audio');
+  if (songs.length) {
+    const now = await actions.call('play_songs', { ids: songs.map((song) => song.id), start: 0, shuffle: null });
+    if (now) dock.apply(now);
+  }
+  if (visual.length) openViewer(visual, 0);
+  else if (songs.length) showQueue();
+}
+
 // --- Démarrage ----------------------------------------------------------------
 
 const controls = buildSettings($('settings'), actions);
@@ -448,7 +563,9 @@ async function load() {
     state = await invoke('get_state');
     applySettings(state.settings);
     render();
+    expectEnd();
     await refreshIndex();
+    await openIncoming();
     // Repère pour les essais de bout en bout.
     document.body.dataset.ready = 'true';
   } catch (code) {
@@ -483,9 +600,15 @@ document.addEventListener('DOMContentLoaded', () => {
   // La description lue suit l’infobulle quand elle change.
   new MutationObserver((changes) => changes.forEach(({ target }) => target.setAttribute('aria-description', target.dataset.tip ?? '')))
     .observe(document.body, { attributes: true, attributeFilter: ['data-tip'], subtree: true });
+  connect(invoke);
   capsule = createCapsule($('capsule'));
   applyLanguage('fr');
   render();
   dock = createDock(capsule, context, { isFree: () => !held, onQueue: showQueue });
+  window.__TAURI__.event.listen('opened', () => {
+    // Plusieurs fichiers choisis dans l’Explorateur arrivent un par un : on les ouvre ensemble.
+    clearTimeout(incoming);
+    incoming = setTimeout(() => { if (state) openIncoming(); }, GATHER_MS);
+  });
   load();
 });

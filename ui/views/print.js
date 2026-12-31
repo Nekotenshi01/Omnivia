@@ -106,7 +106,7 @@ function build(context, host, info, printers) {
 
 export default {
   render: (context) => {
-    context.header({ title: t('files.print'), subtitle: '', back: context.closeTool });
+    context.header({ title: t('files.print'), subtitle: '' });
     const host = el('div', { class: 'stack' }, loading());
     Promise.all([context.actions.call('edit_open', { id: context.tool.id }), context.actions.call('get_printers')]).then(([info, printers]) => {
       if (info && printers) build(context, host, info, printers);

@@ -4,6 +4,7 @@
 mod commands;
 mod log;
 mod music;
+mod opened;
 mod organize;
 mod outbox;
 mod player;
@@ -16,6 +17,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use omnivia_indexer::Indexer;
+use omnivia_player::spectrum::Spectrum;
 use omnivia_store::{Origin, Store};
 use tauri::{Manager, RunEvent};
 
@@ -83,11 +85,18 @@ fn library(app: &tauri::App) -> Library {
 }
 
 fn run() -> tauri::Result<()> {
+    let opened = opened::Opened::default();
+    opened.receive(
+        std::env::args_os().skip(1),
+        &std::env::current_dir().unwrap_or_default(),
+    );
     tauri::Builder::default()
         // Deux instances se disputeraient la base (DSK-06). À déclarer en premier.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            player::show_window(app);
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            opened::arrive(app, args, &cwd);
         }))
+        // Avant la préparation : une autre instance peut déjà transmettre ses fichiers.
+        .manage(opened)
         .plugin(tauri_plugin_dialog::init())
         .register_asynchronous_uri_scheme_protocol("thumb", |context, request, responder| {
             context
@@ -103,7 +112,18 @@ fn run() -> tauri::Result<()> {
         })
         .setup(|app| {
             let library = library(app);
-            app.manage(thumbs::Servers::start(library.database.clone()));
+            app.manage(thumbs::Servers::start(
+                library.database.clone(),
+                app.state::<opened::Opened>().inner().clone(),
+            ));
+            let folder = library
+                .database
+                .as_deref()
+                .and_then(std::path::Path::parent);
+            let spectrum = player::ffmpeg()
+                .zip(folder.map(|data| data.join("spectre")))
+                .and_then(|(program, folder)| Spectrum::new(program, folder));
+            app.manage(music::Levels(spectrum));
             app.manage(library);
             app.manage(tools::Workbench::default());
             app.manage(outbox::Shared::default());
@@ -132,6 +152,7 @@ fn run() -> tauri::Result<()> {
             organize::get_library,
             organize::search,
             organize::get_favorites,
+            organize::get_favorite,
             organize::set_favorite,
             organize::get_recents,
             organize::mark_opened,
@@ -156,6 +177,7 @@ fn run() -> tauri::Result<()> {
             tools::get_folders,
             tools::move_files,
             tools::remove_from_album,
+            tools::hide_files,
             tools::trash_files,
             tools::pick_files,
             tools::import_files,
@@ -166,12 +188,21 @@ fn run() -> tauri::Result<()> {
             outbox::printer_settings,
             outbox::print_layout,
             outbox::print_image,
+            opened::take_opened,
+            opened::open_default_apps,
             music::get_songs,
             music::play_songs,
             music::play_playlist,
             music::get_player,
             music::get_queue,
             music::player_command,
+            music::enqueue,
+            music::toggle_priority,
+            music::get_levels,
+            music::choose_artwork,
+            music::remove_artwork,
+            music::choose_playlist_cover,
+            music::remove_playlist_cover,
             music::get_playlists,
             music::get_playlist,
             music::create_playlist,

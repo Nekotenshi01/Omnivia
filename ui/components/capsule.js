@@ -39,6 +39,9 @@ export function createCapsule(host) {
         el('div', { class: 'capsule-main' }, ...main),
         el('div', { class: 'capsule-tools' }, ...tools),
       );
+      // Le design system recopie ces nœuds, et la politique de sécurité refuse un style recopié :
+      // remplissages et hauteurs se posent après, sur place.
+      content.querySelectorAll('[style]').forEach((node) => node.removeAttribute('style'));
       window.DS.capsule(host, role, content);
     },
   };

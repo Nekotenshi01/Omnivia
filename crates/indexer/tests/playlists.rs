@@ -4,7 +4,7 @@ use std::fs;
 use std::sync::atomic::{AtomicBool, AtomicU64};
 
 use omnivia_core::media::Media;
-use omnivia_core::queue::Repeat;
+use omnivia_core::queue::{Repeat, Shuffle};
 use omnivia_indexer::{Engine, Scope};
 use omnivia_store::Store;
 
@@ -44,7 +44,7 @@ fn les_playlists_gardent_leur_ordre_et_suivent_les_fichiers() {
         assert!(store.create_playlist(" ").is_err());
         store.add_to_playlist(list, &ids).expect("ajout");
         store
-            .set_playlist_modes(list, true, Repeat::All)
+            .set_playlist_modes(list, Shuffle::Least, Repeat::All)
             .expect("préférences");
         let items = store.playlist_items(list).expect("pistes");
         store.move_in_playlist(items[2].id, false).expect("monter");
@@ -78,7 +78,7 @@ fn les_playlists_gardent_leur_ordre_et_suivent_les_fichiers() {
     );
     assert_eq!(
         (playlists[0].shuffle, playlists[0].repeat),
-        (true, Repeat::All)
+        (Shuffle::Least, Repeat::All)
     );
     let first = store.playlist_items(list).expect("pistes")[0].id;
     store.remove_from_playlist(first).expect("retrait");

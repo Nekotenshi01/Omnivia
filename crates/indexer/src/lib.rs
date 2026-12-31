@@ -5,7 +5,7 @@
 pub mod cleanup;
 mod engine;
 mod fsinfo;
-mod meta;
+pub mod meta;
 pub mod ops;
 mod service;
 

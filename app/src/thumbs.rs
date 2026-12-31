@@ -1,7 +1,8 @@
 //! Images et vidéos servies à l’interface par deux adresses internes, qui ne
 //! désignent les fichiers que par leur identifiant :
 //! `thumb://<fichier>-<taille>-<version>` (miniatures, gardées en cache par
-//! contenu) et `media://<fichier>-<version>` (affichage et lecture).
+//! contenu ; `p<playlist>` pour la pochette d’une playlist) et `media://<fichier>-<version>` (affichage et lecture).
+//! Un identifiant négatif désigne un fichier reçu de Windows (voir `opened`).
 
 use std::fs;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -12,8 +13,10 @@ use std::sync::{Arc, Mutex};
 use omnivia_core::media::Media;
 use omnivia_indexer::cleanup;
 use omnivia_store::{FileRecord, Store};
-use tauri::http::{Request, Response, StatusCode};
+use tauri::http::{HeaderValue, Request, Response, StatusCode};
 use tauri::UriSchemeResponder;
+
+use crate::opened::Opened;
 
 /// Pochettes, grilles, fiche.
 const SIZES: [u32; 3] = [256, 512, 1024];
@@ -31,12 +34,13 @@ enum Kind {
 pub struct Server(Sender<Job>);
 
 impl Server {
-    fn start(database: Option<PathBuf>, kind: Kind, workers: usize) -> Self {
+    fn start(database: Option<PathBuf>, opened: &Opened, kind: Kind, workers: usize) -> Self {
         let (sender, receiver) = channel();
         let receiver = Arc::new(Mutex::new(receiver));
         for _ in 0..workers {
             let (receiver, database) = (Arc::clone(&receiver), database.clone());
-            std::thread::spawn(move || worker(&receiver, database.as_deref(), kind));
+            let opened = opened.clone();
+            std::thread::spawn(move || worker(&receiver, database.as_deref(), &opened, kind));
         }
         Self(sender)
     }
@@ -54,7 +58,7 @@ pub struct Servers {
 }
 
 impl Servers {
-    pub fn start(database: Option<PathBuf>) -> Self {
+    pub fn start(database: Option<PathBuf>, opened: Opened) -> Self {
         if let Some(database) = database.clone() {
             std::thread::spawn(move || {
                 purge(&database);
@@ -62,8 +66,13 @@ impl Servers {
             });
         }
         Self {
-            thumbnails: Server::start(database.clone(), Kind::Thumbnail, thumbnail_workers()),
-            media: Server::start(database, Kind::Media, 2),
+            thumbnails: Server::start(
+                database.clone(),
+                &opened,
+                Kind::Thumbnail,
+                thumbnail_workers(),
+            ),
+            media: Server::start(database, &opened, Kind::Media, 2),
         }
     }
 
@@ -139,7 +148,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn worker(receiver: &Mutex<Receiver<Job>>, database: Option<&Path>, kind: Kind) {
+fn worker(receiver: &Mutex<Receiver<Job>>, database: Option<&Path>, opened: &Opened, kind: Kind) {
     let store = database.and_then(|file| Store::connect(file).ok());
     loop {
         let next = receiver.lock().ok().and_then(|queue| queue.recv().ok());
@@ -151,17 +160,23 @@ fn worker(receiver: &Mutex<Receiver<Job>>, database: Option<&Path>, kind: Kind) 
                 .as_ref()
                 .zip(database.and_then(Path::parent))
                 .and_then(|(store, data)| match kind {
-                    Kind::Thumbnail => thumbnail(store, data, &request),
-                    Kind::Media => media(store, data, &request),
+                    Kind::Thumbnail => thumbnail(store, opened, data, &request),
+                    Kind::Media => media(store, opened, data, &request),
                 })
         }))
         .ok()
         .flatten();
-        let response = response.unwrap_or_else(|| {
+        let mut response = response.unwrap_or_else(|| {
             let mut missing = Response::new(Vec::new());
             *missing.status_mut() = StatusCode::NOT_FOUND;
             missing
         });
+        // Un identifiant négatif désignera un autre fichier au prochain démarrage.
+        if request.uri().path().starts_with("/-") {
+            if let Some(cache) = response.headers_mut().get_mut("Cache-Control") {
+                *cache = HeaderValue::from_static("no-store");
+            }
+        }
         responder.respond(response);
     }
 }
@@ -179,10 +194,16 @@ fn answer(mime: &str, bytes: Vec<u8>) -> Option<Response<Vec<u8>>> {
         .ok()
 }
 
-/// L’identifiant en tête de l’adresse ; un fichier « en ligne » n’est pas ouvert.
-fn record(store: &Store, request: &Request<Vec<u8>>) -> Option<FileRecord> {
-    let id = request.uri().path().trim_matches('/').split('-').next()?;
-    let record = store.file(id.parse().ok()?).ok()?;
+/// Identifiant en tête de l’adresse, avec son signe éventuel, et ce qui le suit.
+fn address(path: &str) -> Option<(&str, &str)> {
+    let path = path.trim_matches('/');
+    let end = path.get(1..)?.find('-').map_or(path.len(), |at| at + 1);
+    Some((&path[..end], path[end..].trim_start_matches('-')))
+}
+
+/// Un fichier « en ligne » n’est pas ouvert.
+fn record(store: &Store, opened: &Opened, id: &str) -> Option<FileRecord> {
+    let record = opened.file(store, id.parse().ok()?).ok()?;
     (record.state != "online").then_some(record)
 }
 
@@ -213,12 +234,30 @@ fn cached(
     Some(bytes)
 }
 
-fn thumbnail(store: &Store, data: &Path, request: &Request<Vec<u8>>) -> Option<Response<Vec<u8>>> {
-    let size: u32 = request.uri().path().split('-').nth(1)?.parse().ok()?;
+fn thumbnail(
+    store: &Store,
+    opened: &Opened,
+    data: &Path,
+    request: &Request<Vec<u8>>,
+) -> Option<Response<Vec<u8>>> {
+    let (name, rest) = address(request.uri().path())?;
+    let size: u32 = rest.split('-').next()?.parse().ok()?;
     if !SIZES.contains(&size) {
         return None;
     }
-    let mut record = record(store, request)?;
+    // « p12-… » : la pochette choisie pour la playlist 12.
+    if let Some(playlist) = name.strip_prefix('p') {
+        let image = store.playlist_cover(playlist.parse().ok()?).ok()??;
+        return answer("image/jpeg", omnivia_media::shrink(&image, size).ok()?);
+    }
+    let mut record = record(store, opened, name)?;
+    let chosen = record
+        .hash
+        .as_ref()
+        .and_then(|hash| store.artwork(hash).ok().flatten());
+    if let Some(image) = chosen {
+        return answer("image/jpeg", omnivia_media::shrink(&image, size).ok()?);
+    }
     if record.media == Media::Audio {
         let own = cached(data, &record, &format!("pochette{size}"), || {
             omnivia_media::cover(&record.path, size).ok()
@@ -241,8 +280,13 @@ fn thumbnail(store: &Store, data: &Path, request: &Request<Vec<u8>>) -> Option<R
     answer(mime, small.then(|| fs::read(&record.path).ok())??)
 }
 
-fn media(store: &Store, data: &Path, request: &Request<Vec<u8>>) -> Option<Response<Vec<u8>>> {
-    let record = record(store, request)?;
+fn media(
+    store: &Store,
+    opened: &Opened,
+    data: &Path,
+    request: &Request<Vec<u8>>,
+) -> Option<Response<Vec<u8>>> {
+    let record = record(store, opened, address(request.uri().path())?.0)?;
     let Some(mime) = omnivia_media::serve::mime(&record.path) else {
         // TIFF, HEIC, RAW : version convertie.
         let bytes = cached(data, &record, "full", || {
@@ -274,4 +318,18 @@ fn media(store: &Store, data: &Path, request: &Request<Vec<u8>>) -> Option<Respo
             .body(Vec::new()),
     }
     .ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::address;
+
+    #[test]
+    fn adresses_avec_ou_sans_signe() {
+        assert_eq!(address("/12-512-99"), Some(("12", "512-99")));
+        assert_eq!(address("/-3-512-99"), Some(("-3", "512-99")));
+        assert_eq!(address("/p4-256-1"), Some(("p4", "256-1")));
+        assert_eq!(address("/7"), Some(("7", "")));
+        assert_eq!(address("/"), None);
+    }
 }

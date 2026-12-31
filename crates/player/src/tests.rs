@@ -106,6 +106,104 @@ fn retrait_de_la_file() {
     assert_eq!((c.snapshot().state, c.tracks().len()), (State::Stopped, 0));
 }
 
+fn numbered(id: i64, name: &str) -> Track {
+    Track { id, ..track(name) }
+}
+
+#[test]
+fn file_d_attente_et_priorites_avant_la_liste() {
+    let (mut c, log) = player(&["a", "b"], 0);
+    let end = |c: &mut Controller| {
+        log.borrow_mut().ended = true;
+        c.tick();
+    };
+    c.enqueue(vec![numbered(10, "x"), numbered(11, "y")]);
+    c.toggle_priority(numbered(20, "p"));
+    c.toggle_priority(numbered(21, "q"));
+    // Déjà en attente : elle passe devant, sans doublon.
+    c.toggle_priority(numbered(11, "y"));
+    assert_eq!(c.snapshot().priority, [20, 21, 11]);
+    // Un second appui annule.
+    c.toggle_priority(numbered(21, "q"));
+    assert_eq!((c.snapshot().waiting, c.snapshot().index), (3, Some(0)));
+    let mut heard = Vec::new();
+    for _ in 0..4 {
+        end(&mut c);
+        heard.push(title(&c));
+    }
+    assert_eq!(heard, ["p", "y", "x", "b"]);
+    assert_eq!((c.snapshot().index, c.snapshot().waiting), (Some(1), 0));
+    // « Répéter la piste » laisse passer une priorité, puis reprend.
+    c.set_repeat(Repeat::One);
+    c.toggle_priority(numbered(20, "p"));
+    end(&mut c);
+    assert_eq!((title(&c), c.snapshot().index), ("p".into(), None));
+    end(&mut c);
+    assert_eq!(title(&c), "b");
+    // « Précédent » depuis la file d’attente rend la piste d’avant.
+    c.enqueue(vec![numbered(10, "x")]);
+    c.next();
+    c.previous();
+    assert_eq!(title(&c), "b");
+}
+
+#[test]
+fn file_d_attente_sans_liste() {
+    let log = Rc::new(RefCell::new(Log::default()));
+    let mut c = Controller::new(Box::new(Fake(Rc::clone(&log))), None, 7);
+    c.play();
+    assert_eq!(c.snapshot().state, State::Stopped);
+    c.enqueue(vec![track("illisible.bad"), track("x"), track("y")]);
+    c.play();
+    assert_eq!(
+        (title(&c), c.snapshot().state),
+        ("x".into(), State::Playing)
+    );
+    c.play_waiting(0);
+    assert_eq!(title(&c), "y");
+    log.borrow_mut().ended = true;
+    c.tick();
+    assert_eq!(
+        (title(&c), c.snapshot().state),
+        ("y".into(), State::Stopped)
+    );
+    c.enqueue(vec![track("z")]);
+    c.dequeue(0);
+    c.clear_waiting();
+    assert_eq!(c.snapshot().waiting, 0);
+}
+
+#[test]
+fn spectre_d_un_extrait_par_ffmpeg() {
+    use crate::spectrum::{tests as sound, Spectrum, BANDS, RATE, SECONDS};
+    let Some(program) = std::env::var_os("OMNIVIA_FFMPEG").map(PathBuf::from) else {
+        println!("NON VÉRIFIÉ : OMNIVIA_FFMPEG absent");
+        return;
+    };
+    let folder = std::env::temp_dir().join(format!("omnivia-spectre-{}", std::process::id()));
+    let spectrum = Spectrum::new(program, folder.join("spectre")).expect("ffmpeg");
+    let source = folder.join("note été.wav");
+    std::fs::write(&source, sound::tone(6000.0, 40)).expect("source");
+    let first = spectrum.levels(&source, 0).expect("début");
+    assert_eq!(first.len(), BANDS * RATE * SECONDS);
+    assert!(sound::loudest(&first) > 12);
+    // Dix secondes avant la fin, l’extrait est plus court ; après, il est vide.
+    let last = spectrum.levels(&source, 30_000).expect("fin").len() / BANDS;
+    assert!((245..=250).contains(&last), "{last}");
+    assert!(spectrum
+        .levels(&source, 60_000)
+        .unwrap_or_default()
+        .is_empty());
+    assert!(spectrum.levels(&folder.join("absent.mp3"), 0).is_err());
+    assert_eq!(
+        std::fs::read_dir(folder.join("spectre"))
+            .expect("dossier")
+            .count(),
+        0
+    );
+    std::fs::remove_dir_all(folder).expect("nettoyage");
+}
+
 #[test]
 fn pistes_illisibles_passees_sans_boucle() {
     let (c, _) = player(&["a.bad", "b"], 0);

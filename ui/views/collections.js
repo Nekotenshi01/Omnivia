@@ -1,5 +1,6 @@
 // Recherche, Favoris et Récents : la même grille, avec un filtre par type.
 import { el, icon } from '../components/dom.js';
+import { fileMenu } from '../components/actions.js';
 import { mediaDate } from '../components/format.js';
 import { createSelection } from '../components/selection.js';
 import { empty } from '../components/states.js';
@@ -57,6 +58,7 @@ function collection(id, iconName, { fetch, draw, top, selectable = true, actions
       data: item.name,
       favorite: item.favorite,
       lines: [mediaDate(item.date), item.album],
+      menu: selection.active ? undefined : fileMenu(context, item, () => { shown = ''; load(context); }),
       ...selection.tile(item, (event) => (item.media === 'audio' ? context.openMedia(item.id) : context.openViewer(visual, visual.indexOf(item), null, event))),
     })));
   }

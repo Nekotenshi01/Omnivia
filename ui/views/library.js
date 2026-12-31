@@ -1,5 +1,6 @@
 // Images et Vidéos : chaque contenu une seule fois, le plus récent d’abord, par mois.
 import { el } from '../components/dom.js';
+import { fileMenu } from '../components/actions.js';
 import { createSelection } from '../components/selection.js';
 import { mediaDate, month } from '../components/format.js';
 import { empty } from '../components/states.js';
@@ -43,6 +44,7 @@ const library = (id, iconName, media) => {
         copies: item.copies,
         // Une photo se passe de légende ; une vidéo se reconnaît à son nom.
         bare: media === 'image',
+        menu: selection.active ? undefined : fileMenu(context, { ...item, media }, () => { shown = ''; load(context); }),
         ...selection.tile(item, (event) => context.openViewer(page.items.map((i) => ({ ...i, media })), position, null, event)),
       }));
     });

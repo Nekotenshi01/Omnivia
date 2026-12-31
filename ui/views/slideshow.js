@@ -35,7 +35,7 @@ function setup(context) {
   const sub = el('button', { type: 'button', class: choice.recursive ? 'switch is-active' : 'switch', role: 'switch', id: 'recursive', 'aria-checked': String(choice.recursive), 'aria-label': t('slideshow.recursive') });
   sub.addEventListener('ds:switch', ({ detail }) => { choice.recursive = detail.on; refresh(); });
   refresh();
-  context.header({ title: t('slideshow.open'), subtitle: context.slideshow.name, back: () => context.closeSlideshow() });
+  context.header({ title: t('slideshow.open'), subtitle: context.slideshow.name });
   return [el('section', { class: 'card', id: 'slideshow-setup' },
     row(t('slideshow.recursive'), sub),
     row(t('slideshow.order'), segmented([['name', t('slideshow.byName')], ['date', t('slideshow.byDate')], ['random', t('slideshow.random')]], choice.order, (value) => { choice.order = value; refresh(); }, { id: 'order', label: t('slideshow.order') })),

@@ -35,7 +35,7 @@ export function createSelection(redraw) {
       'select-cancel': stop,
       'select-share': () => shareDialog(context, ids()),
       'select-move': () => moveDialog(context, ids(), first(), stop),
-      'select-delete': () => deleteDialog(context, ids(), { name: first() }, stop),
+      'select-delete': () => deleteDialog(context, ids(), { name: first() }, () => stop()),
     });
   }
 

@@ -14,7 +14,7 @@ mod xmp;
 use serde::Serialize;
 
 pub use read::read;
-pub use thumb::{cover, rendition, thumbnail};
+pub use thumb::{cover, rendition, shrink, thumbnail};
 pub use write::{write, Written};
 
 /// Les champs qu’Omnivia sait consulter et modifier. `date` suit la forme de

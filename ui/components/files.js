@@ -67,20 +67,24 @@ export async function moveDialog(context, ids, name, done) {
     el('div', { class: 'modal-actions' }, button(t('action.cancel'), closeDialog, 'ghost'), confirm));
 }
 
+/** `done(résultat, gardé)` : `gardé` est vrai si le fichier a seulement changé de dossier. */
 export function deleteDialog(context, ids, { name, rootPath, atRoot }, done) {
   const run = async (command, doneKey) => {
     closeDialog();
     const result = await context.actions.call(command, { ids });
     if (!result) return;
-    await done(result);
+    // L’exclusion créée doit figurer dans les paramètres.
+    if (command === 'hide_files') await context.refreshState();
+    await done(result, command === 'remove_from_album');
     report(context, result, doneKey);
   };
   const choice = (title, text, action) => el('div', { class: 'group' }, el('b', {}, title), el('p', { class: 'meta' }, text), action);
   const remove = button(t('files.removeFromAlbum'), () => run('remove_from_album', 'files.moved'), '', 'remove-from-album');
   remove.disabled = !!atRoot;
   openDialog(ids.length === 1 ? t('files.deleteOne', { name }) : t('files.deleteMany', { count: ids.length }),
-    choice(t('files.removeFromAlbum'), atRoot ? t('files.atRoot') : rootPath ? t('files.removeTo', { path: rootPath }) : t('files.removeHelp'), remove),
+    choice(t('files.hide'), t('files.hideHelp'), button(t('files.hide'), () => run('hide_files', 'files.hidden'), '', 'hide-file')),
     choice(t('files.deleteFile'), t('files.deleteHelp'), button(t('media.trash'), () => run('trash_files', 'files.trashed'), 'danger', 'trash-file')),
+    choice(t('files.removeFromAlbum'), atRoot ? t('files.atRoot') : rootPath ? t('files.removeTo', { path: rootPath }) : t('files.removeHelp'), remove),
     el('div', { class: 'modal-actions' }, button(t('action.cancel'), closeDialog, 'ghost')));
 }
 

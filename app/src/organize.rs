@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use omnivia_core::media::Media;
+use omnivia_core::queue::Shuffle;
 use omnivia_indexer::ops;
 use omnivia_media::{Fields, FileMetadata};
 use omnivia_store::{
@@ -108,8 +109,23 @@ pub async fn get_favorites(app: AppHandle, media: Option<String>, pages: usize) 
 }
 
 #[tauri::command]
+pub async fn get_favorite(app: AppHandle, id: i64) -> Answer<bool> {
+    work(app, move |store, _| Ok(store.is_favorite(id)?)).await
+}
+
+#[tauri::command]
 pub async fn set_favorite(app: AppHandle, id: i64, on: bool) -> Answer<()> {
-    work(app, move |store, _| Ok(store.set_favorite(id, on)?)).await
+    let handle = app.clone();
+    work(app, move |store, _| {
+        store.set_favorite(id, on)?;
+        // « Favoris uniquement » suit aussitôt le changement.
+        let player = handle.state::<crate::player::Handle>();
+        if player.snapshot().shuffle == Shuffle::Favorites {
+            crate::player::reorder(store, &player, Shuffle::Favorites);
+        }
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]

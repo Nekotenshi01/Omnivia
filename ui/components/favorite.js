@@ -26,8 +26,9 @@ export function favoriteButton(context, id, on) {
     node.dataset.tip = state.label;
     node.setAttribute('aria-label', t('favorites.mark'));
     node.setAttribute('aria-pressed', String(state.marked));
+    node.disabled = !state.known;
   };
   const state = favoriteState(context, id, on, show);
   show();
-  return node;
+  return Object.assign(node, { state });
 }

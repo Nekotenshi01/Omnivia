@@ -2,8 +2,9 @@
 //! d’affichage, fiche d’un média, couvertures, doublons et saisies.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use omnivia_core::location::path_key;
 use omnivia_core::media::Media;
 use omnivia_core::settings::{DatePriority, Settings};
 use rusqlite::{params, OptionalExtension};
@@ -256,6 +257,29 @@ impl Store {
             .ok_or(Error::NotFound)
     }
 
+    /// Fichier visible enregistré à ce chemin et lisible sur place (pas « en ligne »).
+    pub fn find_file(&self, path: &Path) -> Result<Option<i64>> {
+        let key = |path: &Path| path_key(&path.to_string_lossy(), cfg!(windows));
+        let wanted = key(path);
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let mut statement = self.0.prepare(&format!(
+            "SELECT f.id, r.path, d.rel_path, f.name FROM {FILES_WITH_ROOT}
+             WHERE {VISIBLE} AND f.state <> 'online' AND f.display_name = ?1 COLLATE NOCASE"
+        ))?;
+        let mut rows = statement.query([name])?;
+        while let Some(r) = rows.next()? {
+            let found = path_of(
+                &r.get::<_, Vec<u8>>(1)?,
+                &r.get::<_, Vec<u8>>(2)?,
+                &r.get::<_, Vec<u8>>(3)?,
+            );
+            if key(&found) == wanted {
+                return Ok(Some(r.get(0)?));
+            }
+        }
+        Ok(None)
+    }
+
     /// Fichiers visibles répondant à `condition`, avec leur identité physique.
     fn locations(
         &self,
@@ -408,13 +432,21 @@ impl Store {
         Ok(())
     }
 
-    /// Les saisies d’un ancien contenu valent pour le nouveau, s’il n’en a pas.
+    /// Saisies, pochette et écoutes d’un ancien contenu valent pour le nouveau, s’il n’en a pas.
     pub fn carry_annotation(&self, from: &[u8], to: &[u8]) -> Result<()> {
         self.0.execute(
             "INSERT OR IGNORE INTO annotations (hash, title, author, description, comment, date)
              SELECT ?2, title, author, description, comment, date FROM annotations WHERE hash = ?1",
             params![from, to],
         )?;
+        for sql in [
+            "INSERT OR IGNORE INTO artworks (hash, image, changed)
+             SELECT ?2, image, changed FROM artworks WHERE hash = ?1",
+            "INSERT OR IGNORE INTO plays (hash, count)
+             SELECT ?2, count FROM plays WHERE hash = ?1",
+        ] {
+            self.0.execute(sql, params![from, to])?;
+        }
         Ok(())
     }
 

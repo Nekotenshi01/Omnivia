@@ -31,27 +31,43 @@ impl Converter {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
         let target = self.folder.join(format!("lecture-{stamp}.wav"));
-        let mut input = OsString::from("file:");
-        input.push(source);
-        let mut command = Command::new(&self.program);
-        command
-            .args(["-nostdin", "-v", "error", "-y", "-i"])
-            .arg(input)
-            .args(["-vn", "-c:a", "pcm_s16le"])
-            .arg(&target)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            command.creation_flags(CREATE_NO_WINDOW);
-        }
-        if command.status()?.success() {
-            Ok(target)
-        } else {
-            let _ = std::fs::remove_file(&target);
-            Err(std::io::ErrorKind::InvalidData.into())
-        }
+        decode(&self.program, source, &target, &[], &[])?;
+        Ok(target)
+    }
+}
+
+/// Lance FFmpeg : `before` précède le fichier lu, `after` règle le WAV produit.
+/// Un résultat incomplet est effacé.
+pub(crate) fn decode(
+    program: &Path,
+    source: &Path,
+    target: &Path,
+    before: &[&str],
+    after: &[&str],
+) -> std::io::Result<()> {
+    let mut input = OsString::from("file:");
+    input.push(source);
+    let mut command = Command::new(program);
+    command
+        .args(["-nostdin", "-v", "error", "-y"])
+        .args(before)
+        .arg("-i")
+        .arg(input)
+        .args(["-vn", "-c:a", "pcm_s16le"])
+        .args(after)
+        .arg(target)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    if command.status()?.success() {
+        Ok(())
+    } else {
+        let _ = std::fs::remove_file(target);
+        Err(std::io::ErrorKind::InvalidData.into())
     }
 }

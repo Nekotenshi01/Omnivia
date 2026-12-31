@@ -1,18 +1,22 @@
 // Musique : les pistes, les playlists et la liste de lecture.
 import { el, icon } from '../components/dom.js';
-import { cover } from '../components/dock.js';
-import { clock, control } from '../components/player.js';
-import { empty } from '../components/states.js';
-import { named, t } from '../i18n.js';
+import { enqueue, isPriority, playlistDialog, songMenu } from '../components/actions.js';
+import { cover, playlistCover } from '../components/dock.js';
 import { once } from '../components/dialog.js';
-import { badge } from '../components/states.js';
+import { excerptOf, toggleExcerpt, watchExcerpt } from '../components/excerpt.js';
+import { clock, control } from '../components/player.js';
+import { spectrum } from '../components/spectrum.js';
+import { badge, empty } from '../components/states.js';
+import { segmented } from '../components/tiles.js';
+import { named, t } from '../i18n.js';
 
 const TABS = ['songs', 'playlists', 'now'];
 let tab = 'songs';
 let pages = 1;
 let selected = null;
-// Piste dont on choisit la playlist, et champ de renommage ouvert.
-let adding = null;
+// « Lecture en cours » montre la file d’attente ou la liste ; sans choix, la file si elle existe.
+let shown = null;
+// Champ de renommage ouvert.
 let renaming = false;
 // Nom de playlist en cours de saisie : un changement de morceau ne l’efface pas.
 let draft = '';
@@ -20,24 +24,42 @@ let draft = '';
 let redraw = null;
 let revision = null;
 
+export const currentTab = () => tab;
+
 /** Onglet à montrer à la prochaine ouverture. */
 export function showTab(name) {
   tab = name;
 }
 
-const line = (context, song, index, actions, { current = false, onPlay, name } = {}) => el(
-  'li',
-  { class: current ? 'song is-current' : 'song', 'data-name': song?.title ?? name, ondblclick: ({ target }) => { if (!target.closest('button')) onPlay?.(); } },
-  cover(context, song),
-  el('b', {}, song?.title ?? name),
-  song ? el('span', { class: 'meta artist' }, [song.artist, song.album].filter(Boolean).join(' · ')) : el('span', { class: 'missing' }, badge('error', t('playlist.missing'))),
-  el('span', { class: 'meta time' }, song?.duration_ms ? clock(song.duration_ms / 1000) : ''),
-  el('span', { class: 'actions' }, ...actions.map((action) => {
-    // Le nom dit de quelle piste il s’agit ; l’infobulle reste courte.
-    action.setAttribute('aria-label', named(action.dataset.tip, song?.title ?? name));
-    return action;
-  })),
-);
+/** Une piste. Un clic sur la ligne la lit ; `id` nomme son titre, qui est le bouton du clavier. */
+const line = (context, song, actions, { id, current = false, onPlay, name, menu, prior = false } = {}) => {
+  const label = song?.title ?? name;
+  const playing = current && context.player.state?.state === 'playing';
+  const act = current ? () => context.player.command('toggle') : onPlay;
+  return el(
+    'li',
+    {
+      class: current ? 'song is-current' : 'song',
+      'data-name': label,
+      ...(song && act ? { onclick: ({ target }) => { if (!target.closest('.actions, .song-title')) act(); } } : {}),
+      ...(menu ? { oncontextmenu: menu } : {}),
+    },
+    cover(context, song, 256, 'cover-mini', current ? context.player.position() : 0),
+    el('span', { class: 'song-name' },
+      song && act
+        ? el('button', { type: 'button', class: 'song-title', id, 'aria-label': named(t(playing ? 'viewer.pause' : 'viewer.play'), label), ...(current ? { 'aria-current': 'true' } : {}), onclick: once(async () => act()) }, label)
+        : el('b', {}, label),
+      prior && el('span', { class: 'badge is-info' }, icon('priority'), t('priority.badge')),
+      current && spectrum('music')),
+    song ? el('span', { class: 'meta artist' }, [song.artist, song.album].filter(Boolean).join(' · ')) : el('span', { class: 'missing' }, badge('error', t('playlist.missing'))),
+    el('span', { class: 'meta time' }, song?.duration_ms ? clock(song.duration_ms / 1000) : ''),
+    el('span', { class: 'actions' }, ...actions.filter(Boolean).map((action) => {
+      // Le nom dit de quelle piste il s’agit ; l’infobulle reste courte.
+      action.setAttribute('aria-label', named(action.dataset.tip, label));
+      return action;
+    })),
+  );
+};
 
 const button = (id, iconName, label, onclick, kind = '') => el('button', { type: 'button', class: `btn ${kind}`.trim(), id, onclick: once(async () => onclick()) }, icon(iconName), label);
 
@@ -45,14 +67,16 @@ function render(context) {
   const host = el('div', { class: 'stack' });
   const body = el('div', { class: 'stack' });
   let ticket = 0;
-  let seen = '';
+  // Piste, liste et file affichées : un changement redessine la vue.
+  const sign = (state) => state && [state.track?.id, state.index, state.revision, state.state === 'playing', state.waiting, ...state.priority].join('-');
+  let seen = sign(context.player.state);
   // Le panneau des modes suit le lecteur ; un seul à la fois.
   let stopModes = null;
 
   const tabs = el('div', { class: 'tabs', role: 'tablist', 'aria-label': t('nav.music') },
     ...TABS.map((name) => el('button', {
       type: 'button', class: name === tab ? 'tab is-active' : 'tab', role: 'tab', id: `tab-${name}`, 'data-view': name, tabIndex: name === tab ? 0 : -1, 'aria-selected': String(name === tab),
-      onclick: () => { tab = name; adding = null; renaming = false; context.rerender(); },
+      onclick: () => { tab = name; renaming = false; context.rerender(); },
     }, t(`music.tab.${name}`))),
     el('i', { class: 'tab-indicator' }));
   // Les flèches changent d’onglet et de contenu ; le design system seul ne changerait que l’onglet.
@@ -72,48 +96,50 @@ function render(context) {
   // Une simple lecture n’efface pas le message affiché.
   const read = (command, args) => context.invoke(command, args).catch(() => call(command, args));
   const play = async (args) => {
-    const next = await call('play_songs', { ids: null, start: 0, shuffle: null, ...args });
+    const next = await call('play_songs', { ids: null, start: null, shuffle: null, ...args });
     if (next) context.player.apply(next);
   };
 
+  const pressed = (node, on) => { node.setAttribute('aria-pressed', String(on)); return node; };
+  const wide = (node) => { node.classList.add('wide-only'); return node; };
+  const queueButton = (song) => wide(control(`enqueue-${song.id}`, 'queue', t('queue.add'), () => enqueue(context, song)));
+  const priorityButton = (song) => {
+    const on = isPriority(context, song.id);
+    return pressed(wide(control(`priority-${song.id}`, 'priority', t(on ? 'priority.off' : 'priority.on'), () => context.player.send('toggle_priority', { id: song.id }))), on);
+  };
+  const excerptButton = (song) => {
+    const on = excerptOf() === song.id;
+    return pressed(wide(control(`excerpt-${song.id}`, on ? 'stop' : 'excerpt', t(on ? 'music.excerptStop' : 'music.excerpt'), () => toggleExcerpt(context, song))), on);
+  };
+  const menu = (song, onPlay) => (event) => songMenu(context, song, event, { play: onPlay, done: () => redraw() });
+
   async function songs() {
     const mine = ++ticket;
-    const [page, playlists] = await Promise.all([read('get_songs', { pages }), read('get_playlists')]);
-    if (!page || !playlists || mine !== ticket) return;
+    const page = await read('get_songs', { pages });
+    if (!page || mine !== ticket) return;
     if (!page.total) {
       body.replaceChildren(empty('music', t('library.empty'), el('button', { type: 'button', class: 'btn', onclick: () => context.navigate('settings') }, t('action.openSettings'))));
       return;
     }
     const ids = page.items.map((song) => song.id);
     const current = context.player.state?.track?.id;
-    const choices = (song) => el('li', { class: 'choices', role: 'group', 'aria-label': t('playlist.addTo') },
-      el('span', { class: 'meta' }, playlists.length ? t('playlist.addTo') : t('playlist.none')),
-      ...playlists.map((list) => el('button', {
-        type: 'button', class: 'btn', 'data-playlist': list.name,
-        onclick: async () => {
-          if (await call('add_to_playlist', { id: list.id, files: [song.id] }) === undefined) return;
-          adding = null;
-          context.actions.notify(t('playlist.added', { name: list.name }));
-          songs();
-        },
-      }, list.name)),
-      el('button', { type: 'button', class: 'btn ghost', onclick: () => { adding = null; songs(); } }, t('action.cancel')));
     context.header({
       subtitle: t('music.count', { count: page.total }),
       actions: [
-        button('play-all', 'play', t('music.playAll'), () => play({ shuffle: false }), 'primary'),
-        button('play-random', 'shuffle', t('music.shuffleAll'), () => play({ shuffle: true })),
+        button('play-all', 'play', t('music.playAll'), () => play({ shuffle: 'off' }), 'primary'),
+        button('play-random', 'shuffle', t('music.shuffleAll'), () => play({ shuffle: 'random' })),
       ],
     });
     body.replaceChildren(
-      el('ul', { class: 'songs', id: 'songs' }, ...page.items.flatMap((song, index) => {
-        const start = once(async () => play({ ids, start: index }));
-        const row = line(context, song, index, [
-          control(`play-${song.id}`, 'play', t('viewer.play'), start),
-          control(`add-${song.id}`, 'plus', t('playlist.addTo'), () => { adding = adding === song.id ? null : song.id; songs(); }),
+      el('ul', { class: 'songs', id: 'songs' }, ...page.items.map((song, index) => {
+        const onPlay = () => play({ ids, start: index });
+        return line(context, song, [
+          queueButton(song),
+          priorityButton(song),
+          excerptButton(song),
+          control(`add-${song.id}`, 'plus', t('playlist.addTo'), () => playlistDialog(context, [song.id])),
           control(`sheet-${song.id}`, 'info', t('media.information'), () => context.openMedia(song.id)),
-        ], { current: song.id === current, onPlay: () => play({ ids, start: index }) });
-        return adding === song.id ? [row, choices(song)] : [row];
+        ], { id: `play-${song.id}`, current: song.id === current, onPlay, menu: menu(song, onPlay), prior: isPriority(context, song.id) });
       })),
       page.items.length < page.total && el('div', { class: 'actions' },
         el('button', { type: 'button', class: 'btn', onclick: () => { pages += 1; songs(); } }, t('albums.more', { shown: page.items.length, total: page.total }))) || '');
@@ -163,12 +189,14 @@ function render(context) {
       el('button', { type: 'submit', class: 'btn primary', id: 'rename-save' }, t('playlist.save')),
       el('button', { type: 'button', class: 'btn ghost', onclick: () => { renaming = false; playlists(); } }, t('action.cancel')))
       : el('div', { class: 'now' },
-        cover(context, lines.find((l) => l.song)?.song ?? null, 512, 'cover-large'),
+        playlistCover(context, list, lines.find((l) => l.song)?.song, 512, 'cover-large'),
         el('div', { class: 'grow' },
           el('div', { id: 'playlist-title' }, el('h2', {}, list.name), el('p', { class: 'meta' }, t('music.count', { count: list.count }))),
           el('div', { class: 'actions' },
             Object.assign(button('play-playlist', 'play', t('viewer.play'), () => playFrom(null), 'primary'), { disabled: !lines.some((l) => l.song) }),
             button('rename', 'edit', t('playlist.rename'), async () => { renaming = true; await playlists(); document.getElementById('rename-to')?.focus(); }),
+            button('playlist-cover', 'image', t(list.cover ? 'artwork.change' : 'artwork.choose'), async () => { if (await call('choose_playlist_cover', { id: list.id })) playlists(); }),
+            list.cover && button('playlist-cover-remove', 'x', t('artwork.remove'), () => change('remove_playlist_cover', { id: list.id })),
             button('delete', 'trash', t('playlist.delete'), () => context.actions.confirm({
               title: t('playlist.deleteTitle'),
               text: t('playlist.deleteText', { name: list.name }),
@@ -177,49 +205,78 @@ function render(context) {
             })))));
     const current = context.player.state?.playlist === list.id ? context.player.state?.track?.id : null;
     body.replaceChildren(el('div', { class: 'playlists' }, chooser, el('section', { class: 'stack' }, header,
-      el('ul', { class: 'songs', id: 'playlist' }, ...lines.map((item, index) => line(context, item.song, index, [
-        control(`up-${index}`, 'up', t('playlist.up'), () => change('move_in_playlist', { item: item.id, down: false })),
-        control(`down-${index}`, 'lower', t('playlist.down'), () => change('move_in_playlist', { item: item.id, down: true })),
-        control(`remove-${index}`, 'x', t('playlist.remove'), () => change('remove_from_playlist', { item: item.id })),
-      ], { name: item.name, current: item.song && item.song.id === current, onPlay: () => item.song && playFrom(item.id) }))),
+      el('ul', { class: 'songs', id: 'playlist' }, ...lines.map((item, index) => {
+        const onPlay = () => playFrom(item.id);
+        return line(context, item.song, [
+          control(`up-${index}`, 'up', t('playlist.up'), () => change('move_in_playlist', { item: item.id, down: false })),
+          control(`down-${index}`, 'lower', t('playlist.down'), () => change('move_in_playlist', { item: item.id, down: true })),
+          control(`remove-${index}`, 'x', t('playlist.remove'), () => change('remove_from_playlist', { item: item.id })),
+        ], {
+          id: `playlist-play-${index}`, name: item.name, current: !!item.song && item.song.id === current, onPlay,
+          menu: item.song && menu(item.song, onPlay), prior: !!item.song && isPriority(context, item.song.id),
+        });
+      })),
       el('p', { class: 'meta' }, t('playlist.help')))));
   }
 
   async function now() {
     const mine = ++ticket;
-    const queue = await read('get_queue');
-    const state = context.player.state;
-    if (!queue || mine !== ticket) return;
-    if (!state?.track) {
+    const [queue, lists] = await Promise.all([read('get_queue'), read('get_playlists')]);
+    const { player } = context;
+    const { state } = player;
+    if (!queue || !lists || mine !== ticket) return;
+    const { tracks, waiting } = queue;
+    if (!state?.track && !waiting.length) {
       body.replaceChildren(empty('music', t('player.nothing')));
       return;
     }
-    const { track } = state;
+    const track = state?.track;
+    const listName = lists.find((l) => l.id === state?.playlist)?.name;
+    const view = shown ?? (waiting.length ? 'waiting' : 'list');
+    const pick = segmented([['waiting', t('queue.title', { count: waiting.length })], ['list', listName ? t('queue.playlist', { name: listName }) : t('player.queue')]], view,
+      (value) => { shown = value; now(); }, { id: 'queue-choice', label: t('player.queue') });
+    const waitingList = () => (waiting.length
+      ? el('ul', { class: 'songs', id: 'waiting' }, ...waiting.map((song, index) => {
+        const onPlay = () => player.command('play_waiting', index);
+        return line(context, song, [
+          priorityButton(song),
+          control(`waiting-remove-${index}`, 'x', t('queue.remove'), () => player.command('dequeue', index)),
+        ], { id: `waiting-play-${index}`, onPlay, menu: menu(song, onPlay), prior: song.priority });
+      }))
+      : empty('queue', t('queue.empty')));
+    const trackList = () => el('ul', { class: 'songs', id: 'queue' }, ...tracks.map((song, index) => {
+      const onPlay = () => player.command('select', index);
+      return line(context, song, [
+        priorityButton(song),
+        control(`queue-remove-${index}`, 'x', t('player.remove'), () => player.command('remove', index)),
+      ], { id: `queue-play-${index}`, current: index === state.index, onPlay, menu: menu(song, onPlay), prior: isPriority(context, song.id) });
+    }));
     body.replaceChildren(
-      el('section', { class: 'now' },
-        cover(context, track, 1024, 'cover-large'),
+      track ? el('section', { class: 'now' },
+        cover(context, track, 1024, 'cover-large', player.position()),
         el('div', { class: 'grow' },
           el('div', {},
             el('h2', { id: 'now-title' }, track.title),
             el('p', {}, track.artist),
             el('p', { class: 'meta' }, [track.album, track.duration_ms && clock(track.duration_ms / 1000)].filter(Boolean).join(' · '))),
-          context.player.modes((stop) => { stopModes?.(); stopModes = stop; }))),
-      el('section', { class: 'media-group' }, el('h2', {}, t('player.queue')),
-        el('ul', { class: 'songs', id: 'queue' }, ...queue.map((song, index) => line(context, song, index, [
-          control(`queue-play-${index}`, 'play', t('viewer.play'), () => context.player.command('select', index)),
-          control(`queue-remove-${index}`, 'x', t('player.remove'), () => context.player.command('remove', index)),
-        ], { current: index === state.index, onPlay: () => context.player.command('select', index) })))));
+          spectrum('music', 'is-large'),
+          player.modes((stop) => { stopModes?.(); stopModes = stop; }))) : '',
+      el('section', { class: 'media-group' },
+        el('div', { class: 'section-head' }, pick, view === 'waiting' && waiting.length > 0 && button('clear-waiting', 'x', t('queue.clear'), () => player.command('clear_waiting'), 'ghost')),
+        view === 'waiting' ? el('p', { class: 'meta' }, t('queue.help')) : '',
+        view === 'waiting' ? waitingList() : trackList()));
   }
 
   const draw = { songs, playlists, now }[tab];
+  redraw = draw;
   draw();
   revision = context.index?.status.revision ?? null;
-  redraw = draw;
   // La vue suit la piste et la file, sans se redessiner à chaque seconde.
   context.onLeave(() => stopModes?.());
+  context.onLeave(watchExcerpt(() => { if (!renaming) draw(); }));
   context.onLeave(context.player.watch((state) => {
-    const signature = `${state.track?.id}-${state.index}-${state.revision}`;
-    if (seen && seen !== signature && !renaming) draw();
+    const signature = sign(state);
+    if (seen !== signature && !renaming) draw();
     seen = signature;
   }));
   return [host];

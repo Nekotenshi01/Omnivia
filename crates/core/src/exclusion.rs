@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "lowercase")]
 pub enum ExclusionKind {
     Folder,
+    /// Un fichier précis, retiré d’Omnivia.
+    File,
     Name,
     Extension,
 }
@@ -15,6 +17,7 @@ impl ExclusionKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Folder => "folder",
+            Self::File => "file",
             Self::Name => "name",
             Self::Extension => "extension",
         }
@@ -24,6 +27,7 @@ impl ExclusionKind {
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "folder" => Some(Self::Folder),
+            "file" => Some(Self::File),
             "name" => Some(Self::Name),
             "extension" => Some(Self::Extension),
             _ => None,
@@ -35,12 +39,12 @@ const MAX_NAME: usize = 255;
 const MAX_EXTENSION: usize = 16;
 
 /// Normalise un motif de nom ou une extension ; `None` si la saisie est invalide.
-/// Les dossiers viennent de la boîte de dialogue et ne passent pas par ici.
+/// Dossiers et fichiers sont désignés par leur chemin et ne passent pas par ici.
 #[must_use]
 pub fn normalize(kind: ExclusionKind, value: &str) -> Option<String> {
     let value = value.trim();
     match kind {
-        ExclusionKind::Folder => None,
+        ExclusionKind::Folder | ExclusionKind::File => None,
         ExclusionKind::Name => {
             let valid = !value.is_empty()
                 && value.chars().count() <= MAX_NAME

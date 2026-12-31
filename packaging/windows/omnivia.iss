@@ -12,6 +12,14 @@
 #include Visuals + "\colors.iss"
 #define Id "io.github.nekotenshi01.omnivia"
 #define Name "Omnivia" + TestSuffix
+; Formats proposés à Windows : la liste de crates/core/src/media.rs, comparée par un test.
+#define Images "jpg jpeg png gif bmp webp tif tiff heic heif avif cr2 cr3 nef arw dng orf rw2 raf svg"
+#define Videos "mp4 m4v mov avi mkv wmv webm mpg mpeg 3gp mts m2ts"
+#define Audios "mp3 flac m4a aac ogg opus wav wma aif aiff"
+; Noms sans espace dans le registre ; ceux d’un essai ne heurtent pas les vrais.
+#define Prefix "Omnivia" + StringChange(TestSuffix, " ", "")
+#define AppKey "Software\Classes\Applications\" + Lowercase(Prefix) + ".exe"
+#define Capabilities "Software\" + Name + "\Capabilities"
 
 [Setup]
 AppId={#Id}{#TestSuffix}
@@ -39,6 +47,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.22000
 ; Nom du verrou de tauri-plugin-single-instance : Omnivia doit être quitté d’abord.
 AppMutex={#Id}-sim
+ChangesAssociations=yes
 CloseApplications=no
 SetupLogging=yes
 UninstallLogging=yes
@@ -104,6 +113,12 @@ fr.Launch=Ouvrir Omnivia
 en.Launch=Open Omnivia
 fr.Comment=Photos, vidéos et musiques
 en.Comment=Photos, videos and music
+fr.TypeImage=Image (Omnivia)
+en.TypeImage=Image (Omnivia)
+fr.TypeVideo=Vidéo (Omnivia)
+en.TypeVideo=Video (Omnivia)
+fr.TypeAudio=Musique (Omnivia)
+en.TypeAudio=Music (Omnivia)
 fr.NeedsWebView=Il manque un composant de Windows : Microsoft Edge WebView2 Runtime.%n%nInstallez-le depuis le site de Microsoft (developer.microsoft.com/microsoft-edge/webview2), puis relancez cette installation. Rien n'a été modifié.
 en.NeedsWebView=A Windows component is missing: Microsoft Edge WebView2 Runtime.%n%nInstall it from Microsoft's website (developer.microsoft.com/microsoft-edge/webview2), then run this setup again. Nothing was changed.
 fr.BadFolder=Ce dossier appartient à Windows, à un autre programme ou aux données d'Omnivia. Choisissez-en un autre.
@@ -125,6 +140,41 @@ Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 [Icons]
 Name: "{userprograms}\{#Name}"; Filename: "{app}\omnivia.exe"; Comment: "{cm:Comment}"; Tasks: startmenu
 Name: "{userdesktop}\{#Name}"; Filename: "{app}\omnivia.exe"; Comment: "{cm:Comment}"; Tasks: desktop
+
+; Omnivia se propose à Windows (« Ouvrir avec », applications par défaut) sans prendre
+; la place de personne : ni valeur par défaut d’une extension, ni UserChoice.
+[Registry]
+Root: HKA; Subkey: "{#AppKey}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#Name}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "{#AppKey}\DefaultIcon"; ValueType: string; ValueData: "{app}\omnivia.exe,0"
+Root: HKA; Subkey: "{#AppKey}\shell\open\command"; ValueType: string; ValueData: """{app}\omnivia.exe"" ""%1"""
+Root: HKA; Subkey: "Software\{#Name}"; Flags: uninsdeletekeyifempty
+Root: HKA; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#Name}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "{cm:Comment}"
+Root: HKA; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\omnivia.exe,0"
+Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "{#Name}"; ValueData: "{#Capabilities}"; Flags: uninsdeletevalue
+#define Family
+#define Extension
+#define Rest
+#sub AssociateExtension
+  #expr Extension = "." + Copy(Rest, 1, Pos(" ", Rest) - 1)
+  #expr Rest = Copy(Rest, Pos(" ", Rest) + 1)
+Root: HKA; Subkey: "Software\Classes\{#Extension}"; Flags: uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Classes\{#Extension}\OpenWithProgids"; ValueType: string; ValueName: "{#Prefix}.{#Family}"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKA; Subkey: "{#AppKey}\SupportedTypes"; ValueType: string; ValueName: "{#Extension}"; ValueData: ""
+Root: HKA; Subkey: "{#Capabilities}\FileAssociations"; ValueType: string; ValueName: "{#Extension}"; ValueData: "{#Prefix}.{#Family}"
+#endsub
+#sub AssociateFamily
+Root: HKA; Subkey: "Software\Classes\{#Prefix}.{#Family}"; ValueType: string; ValueData: "{cm:Type{#Family}}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\{#Prefix}.{#Family}\DefaultIcon"; ValueType: string; ValueData: "{app}\omnivia.exe,0"
+Root: HKA; Subkey: "Software\Classes\{#Prefix}.{#Family}\shell\open\command"; ValueType: string; ValueData: """{app}\omnivia.exe"" ""%1"""
+  #for {0; Len(Rest) > 0; 0} AssociateExtension
+#endsub
+#expr Family = "Image", Rest = Images + " "
+#expr AssociateFamily
+#expr Family = "Video", Rest = Videos + " "
+#expr AssociateFamily
+#expr Family = "Audio", Rest = Audios + " "
+#expr AssociateFamily
 
 [InstallDelete]
 ; La police de la version 1 n’est plus fournie.

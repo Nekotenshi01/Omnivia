@@ -16,7 +16,7 @@ export function picture(context, id, version, iconName, size = 512, name = null)
 }
 
 /** `bare` : l’image seule, son nom restant annoncé et visible si elle manque. */
-export const tile = (context, { id, key = id, version, iconName, title, lines = [], onOpen, data, selected, favorite, copies = 0, bare = false }) => {
+export const tile = (context, { id, key = id, version, iconName, title, lines = [], onOpen, data, selected, favorite, copies = 0, bare = false, menu }) => {
   const details = lines.filter(Boolean);
   return el('li', {},
     el('button', {
@@ -25,6 +25,7 @@ export const tile = (context, { id, key = id, version, iconName, title, lines = 
       'data-name': data ?? title,
       'data-id': String(key),
       onclick: onOpen,
+      ...(menu ? { oncontextmenu: menu } : {}),
       ...(bare ? { 'aria-label': [title, ...details].join(', '), 'data-tip': title } : {}),
       ...(selected === undefined ? {} : { 'aria-pressed': String(selected) }),
     },

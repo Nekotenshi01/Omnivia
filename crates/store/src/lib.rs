@@ -1,5 +1,6 @@
 //! Persistance SQLite. Seul module qui écrit des requêtes (ARC-07).
 
+mod artwork;
 mod collections;
 mod index;
 mod library;
@@ -33,6 +34,7 @@ const SCHEMA: &[M<'static>] = &[
     M::up(include_str!("schema_v3.sql")),
     M::up(include_str!("schema_v4.sql")),
     M::up(include_str!("schema_v5.sql")),
+    M::up(include_str!("schema_v6.sql")),
 ];
 const SETTINGS_KEY: &str = "app";
 

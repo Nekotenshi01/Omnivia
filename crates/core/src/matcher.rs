@@ -9,6 +9,7 @@ use crate::location::{is_within, path_key};
 #[derive(Debug, Default, Clone)]
 pub struct Matcher {
     folders: Vec<String>,
+    files: HashSet<String>,
     names: Vec<Vec<char>>,
     extensions: HashSet<String>,
     windows: bool,
@@ -27,6 +28,9 @@ impl Matcher {
         for (kind, value) in rules {
             match kind {
                 ExclusionKind::Folder => matcher.folders.push(path_key(value, windows)),
+                ExclusionKind::File => {
+                    matcher.files.insert(path_key(value, windows));
+                }
                 ExclusionKind::Name => matcher.names.push(value.to_lowercase().chars().collect()),
                 ExclusionKind::Extension => {
                     matcher.extensions.insert(value.to_lowercase());
@@ -36,16 +40,24 @@ impl Matcher {
         matcher
     }
 
-    /// Le dossier ou le fichier est un dossier exclu, ou se trouve dedans.
+    /// Des fichiers précis sont exclus.
+    #[must_use]
+    pub fn has_files(&self) -> bool {
+        !self.files.is_empty()
+    }
+
+    /// Le dossier ou le fichier est exclu, ou se trouve dans un dossier exclu.
     #[must_use]
     pub fn excludes_path(&self, path: &str) -> bool {
-        if self.folders.is_empty() {
+        if self.folders.is_empty() && self.files.is_empty() {
             return false;
         }
         let key = path_key(path, self.windows);
-        self.folders
-            .iter()
-            .any(|folder| key == *folder || is_within(&key, folder))
+        self.files.contains(&key)
+            || self
+                .folders
+                .iter()
+                .any(|folder| key == *folder || is_within(&key, folder))
     }
 
     /// Le nom (d’un fichier ou d’un dossier) correspond à un motif.
@@ -126,6 +138,13 @@ mod tests {
         assert!(m.excludes_path(r"C:\Image\Preuve\2025\a.jpg"));
         assert!(!m.excludes_path(r"C:\Image\Preuves"));
         assert!(!m.excludes_path(r"C:\Image"));
+    }
+
+    #[test]
+    fn fichier_exclu_seul() {
+        let m = Matcher::new([(ExclusionKind::File, r"C:\Image\a.jpg")], true);
+        assert!(m.excludes_path(r"c:/image/A.JPG"));
+        assert!(!m.excludes_path(r"C:\Image\a.jpg.png") && !m.excludes_path(r"C:\Image"));
     }
 
     #[test]

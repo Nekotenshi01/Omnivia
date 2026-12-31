@@ -113,7 +113,7 @@ progress.meter::-webkit-progress-value { border-radius: var(--radius-pill); back
 .stage.is-zoomed { cursor: grab; }
 .stage > .empty { max-width: calc(var(--space-56) * 9); }
 .video-bar { display: flex; align-items: center; gap: var(--space-12); }
-.video-bar input.volume { max-width: calc(var(--space-24) * 5); }
+.video-bar .meta { white-space: nowrap; }
 .frame.is-full { position: fixed; inset: 0; z-index: var(--z-viewer); gap: 0; background: var(--surface-window); }
 .frame.is-full .frame-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .frame.is-full .toolbar hr:has(+ #music-toggle[hidden]) { display: none; }
@@ -133,7 +133,6 @@ body.is-idle :is(.capsule, .video-bar, .frame-top) { opacity: 0; pointer-events:
 /* ---------- La Capsule : contenu propre à Omnivia ---------- */
 /* ds-adapt: pochette ronde et progression du morceau dans la Capsule. */
 .cover-mini, .cover-large { position: relative; display: grid; place-items: center; flex: none; overflow: hidden; width: calc(var(--space-24) * 2); aspect-ratio: 1; border-radius: var(--radius-md); background: var(--control-bg); color: var(--accent-ink); }
-.capsule .cover-mini { border-radius: var(--radius-round); }
 .cover-large { width: calc(var(--space-56) * 4); max-width: 100%; border-radius: var(--radius-lg); background: var(--surface-card); }
 .cover-large .icon { width: var(--space-56); height: var(--space-56); }
 :is(.cover-mini, .cover-large) img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -141,22 +140,60 @@ body.is-idle :is(.capsule, .video-bar, .frame-top) { opacity: 0; pointer-events:
 .capsule-tools .meta { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .capsule input.seek { flex: 1; width: auto; min-width: 0; margin: 0 var(--space-6); }
 
+/* Lecture et vidéo portent aussi le volume, la progression et le spectre. */
+/* ds-adapt: Capsule élargie d’un quart pour ces deux rôles. */
+.capsule:is([data-role=playback], [data-role=video]) { width: min(calc(var(--capsule-w) * 1.25), calc(100% - var(--space-40))); }
+
+/* ds-adapt: curseur rempli de l’accent jusqu’au centre de sa boule (range.js pose --fill). */
+input[type=range]::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--accent-ink) calc(var(--space-18) / 2 + var(--fill, 0) * (100% - var(--space-18))), var(--control-bg-pressed) 0); }
+
+/* ds-adapt: volume vertical, qui sort de son icône au survol ou au clavier. */
+.volume-pop { position: relative; display: inline-flex; flex: none; }
+.volume-panel { position: absolute; z-index: var(--z-capsule); left: 50%; bottom: calc(100% + var(--space-12)); display: grid; place-items: center; width: var(--space-40); height: calc(var(--space-40) * 4); border-radius: var(--radius-pill); background: linear-gradient(var(--capsule-top), var(--capsule-bottom)); box-shadow: var(--raised-capsule); opacity: 0; visibility: hidden; transform: translate(-50%, var(--space-12)) scaleY(.7); transform-origin: bottom; transition: opacity var(--dur-slide), transform var(--dur-slide) var(--ease-slide), visibility var(--dur-slide); }
+/* Le chemin entre l’icône et la barre garde le survol. */
+.volume-panel::after { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: var(--space-14); }
+.volume-pop:is(:hover, :active, :has(:focus-visible)) .volume-panel { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+.volume-panel input[type=range] { position: absolute; width: calc(var(--space-40) * 4 - var(--space-28)); margin: 0; transform: rotate(-90deg); }
+
+/* ds-adapt: disque qui tourne avec la musique ; la pochette en est l’étiquette. */
+:root { --turn: 6s; }
+.disc.disc { border-radius: var(--radius-round); background: repeating-radial-gradient(var(--surface-window) 0 2px, var(--control-bg-pressed) 2px 4px); box-shadow: var(--raised); animation: turn var(--turn) linear infinite paused; }
+.disc img { inset: 14%; width: 72%; height: 72%; border-radius: var(--radius-round); }
+.disc > .icon { position: relative; box-sizing: content-box; padding: 14%; border-radius: var(--radius-round); background: var(--accent); color: var(--text-on-accent); --icon-secondary: var(--text-on-accent); }
+.disc:has(img) > .icon { visibility: hidden; }
+.disc::after { content: ""; position: absolute; width: 9%; aspect-ratio: 1; border-radius: var(--radius-round); background: var(--surface-pane); box-shadow: var(--sunken); }
+.disc:not(:has(img))::after { display: none; }
+body[data-player=playing] :is(.song.is-current, .capsule, .now) .disc { animation-play-state: running; }
+[data-motion=reduced] .disc.disc { animation: none; }
+@keyframes turn { to { transform: rotate(1turn); } }
+
+/* ds-adapt: spectre du son ; les hauteurs viennent de spectrum.js. */
+.spectrum { display: inline-flex; align-items: end; gap: 2px; width: calc(var(--space-56) + var(--space-8)); height: var(--space-24); flex: none; }
+.spectrum i { flex: 1; height: 100%; border-radius: var(--radius-pill); background: var(--accent-ink); transform: scaleY(.08); transform-origin: bottom; }
+.spectrum.is-large { width: min(calc(var(--space-56) * 6), 100%); height: var(--space-56); gap: var(--space-4); }
+.spectrum.is-off, [data-motion=reduced] .spectrum { display: none; }
+
 /* ---------- Musique ---------- */
 /* ds-adapt: ligne de piste : pochette, titre, artiste, durée, commandes. */
 .songs { list-style: none; padding: 0; display: grid; gap: var(--space-2); }
 .song { display: grid; grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-14); padding: var(--space-8) var(--space-10); border-radius: var(--radius-md); transition: background var(--dur-hover); }
 .song:hover { background: var(--surface-card); }
+/* La piste écoutée se détache dans sa propre carte. */
+.song.is-current { margin-block: var(--space-6); padding-block: var(--space-12); background: var(--surface-card); box-shadow: var(--raised); }
+.song[data-name]:has(.song-title) { cursor: pointer; }
+.song-name { display: flex; align-items: center; gap: var(--space-12); min-width: 0; }
+.song-name > :is(.spectrum, .badge) { flex: none; }
+.song-title { min-width: 0; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; text-align: left; font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .song b, .song .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .song b { font-weight: var(--fw-medium); }
 .song .time { min-width: var(--space-28); font-variant-numeric: tabular-nums; }
-.song.is-current :is(b, .time) { color: var(--accent-ink); }
-.choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); padding: var(--pad-group); border-radius: var(--radius-md); background: var(--surface-card); }
+.song.is-current :is(b, .song-title, .time) { color: var(--accent-ink); }
 .now { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-32); }
+.now > .cover-large.disc .icon { width: 40%; height: 40%; padding: 12%; }
 .now > .grow { display: grid; gap: var(--space-12); min-width: calc(var(--space-56) * 4); }
 /* ds-adapt: grand titre d’une playlist ou d’un morceau, même tracé que le titre de page. */
 .now h2 { font-size: var(--fs-title); font-weight: var(--fw-title); letter-spacing: var(--ls-title); line-height: var(--lh-title); overflow-wrap: anywhere; }
 .volume-row { display: flex; align-items: center; gap: var(--space-10); }
-input.volume[type=range] { width: calc(var(--space-24) * 6); }
 .playlists { display: grid; grid-template-columns: calc(var(--space-56) * 4) minmax(0, 1fr); gap: var(--space-40); align-items: start; }
 .playlists > * { min-width: 0; }
 .playlist-list { list-style: none; padding: 0; display: grid; gap: var(--space-4); }
@@ -202,6 +239,28 @@ input.volume[type=range] { width: calc(var(--space-24) * 6); }
 .sheet-area { position: absolute; overflow: hidden; }
 .sheet-area img { position: absolute; max-width: none; }
 
+/* ds-adapt: liste de faits, étiquette et valeur sur deux colonnes. */
+.facts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space-8) var(--space-12); margin: 0; }
+.facts dt { color: var(--text-secondary); font-size: var(--fs-label); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+
+/* ds-adapt: flèche de retour cerclée. */
+.back.btn { width: var(--space-40); height: var(--space-40); padding: 0; flex: none; border: 2px solid var(--accent-ink); border-radius: var(--radius-round); color: var(--text-primary); }
+
+/* ds-adapt: menu du clic droit. */
+.menu { position: fixed; z-index: var(--z-modal); display: grid; min-width: calc(var(--space-56) * 4); max-height: 100vh; overflow: auto; padding: var(--space-6); border-radius: var(--radius-md); background: var(--surface-card-nested); box-shadow: var(--raised-capsule); transform-origin: top left; }
+.menu hr { width: auto; height: 1px; margin: var(--space-6); border: 0; background: var(--divider); }
+.menu-item { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-8) var(--space-10); border: 0; border-radius: var(--radius-md); background: none; text-align: left; }
+.menu-item:is(:hover, :focus-visible) { background: var(--control-bg-hover); }
+.menu-item .icon { color: var(--accent-ink); }
+.menu-item.is-danger, .menu-item.is-danger .icon { color: var(--state-error); }
+
+/* ds-adapt: notification passagère, à droite, au-dessus de la Capsule. */
+.toasts { position: fixed; z-index: var(--z-capsule); bottom: var(--capsule-space); right: var(--space-22); }
+.toast { display: flex; align-items: center; gap: var(--space-14); padding: var(--space-14) var(--space-22) var(--space-14) var(--space-18); border: 0; border-radius: var(--radius-lg); background: var(--surface-card-nested); box-shadow: var(--raised-capsule); text-align: left; }
+.toast b, .toast .meta { display: block; }
+.toast .icon { color: var(--state-success); }
+
 /* ---------- Boîtes de dialogue ---------- */
 .folders { list-style: none; padding: var(--space-4); display: grid; gap: var(--space-2); max-height: 40vh; overflow: auto; }
 
@@ -225,7 +284,8 @@ input.volume[type=range] { width: calc(var(--space-24) * 6); }
   .capsule[data-role=idle] .meta { display: none; }
   #open-album span { display: none; }
   .song { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .song > .artist, .song > .time { display: none; }
+  .song > .artist, .song > .time, .song .wide-only { display: none; }
+  .frame-top .toolbar { order: 1; flex-wrap: wrap; border-radius: var(--radius-lg); }
   .song > .missing { grid-column: 2 / -1; grid-row: 2; }
   .pane.is-immersive { padding: var(--space-12) var(--space-12) 0; }
 }
@@ -234,6 +294,6 @@ input.volume[type=range] { width: calc(var(--space-24) * 6); }
   #settings { max-width: calc(var(--space-24) * 60); }
 }
 /* ds-adapt: étoile pleine quand le fichier est favori. */
-.fav[aria-pressed=true], #favorite[aria-pressed=true] { --icon-secondary: currentColor; --icon-fill-opacity: 1; }
+.fav[aria-pressed=true] { --icon-secondary: currentColor; --icon-fill-opacity: 1; }
 /* ds-adapt: accents proposés et couleur libre sur une ligne. */
 .accent-choice { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-18); }
