@@ -1,0 +1,43 @@
+END USER LICENCE AGREEMENT (EULA)
+Omnivia, version 1 of the agreement, 31 December 2026
+
+Generated template, not reviewed by a legal professional.
+Points to be reviewed: applicable jurisdiction, rights holder, warranty and liability clauses, consumer rights, data processing, term and termination.
+
+1. Purpose
+This agreement sets the terms of use of the Omnivia program, published by Nekotenshi ("the publisher"). By choosing "I accept the agreement", you agree to it. If you refuse, do not install Omnivia: nothing will be changed on your computer.
+
+2. Rights granted
+Omnivia is free. You may install and use it on as many computers as you like, for private or professional use.
+Its source code is published under the MIT licence. That licence, installed with the program in the "licences" folder, lets you copy, change and redistribute the code. If this agreement contradicts it, the MIT licence prevails.
+
+3. Expected use
+You agree to use Omnivia only with files you are entitled to hold, change or share.
+
+4. Ownership
+Your photos, videos and music remain yours. The publisher gains no rights over them. The rights to Omnivia remain with the publisher, within the limits of the MIT licence.
+
+5. Components by other authors
+Omnivia comes with FFmpeg (LGPL 2.1 or later) and the Hanken Grotesk typeface (OFL 1.1). Their licences are in the "licences" folder.
+
+6. Your data
+Omnivia works on your computer. It sends neither your files, nor your information, nor usage statistics to the publisher. A file leaves the computer only if you share it yourself, with the application you choose.
+The index, favourites, settings and the copies kept before editing are stored in your Windows user folder.
+
+7. Your files
+At your request, Omnivia can change, move or send files to the Recycle Bin. Keep a backup of what matters to you.
+
+8. Warranty
+Omnivia is provided "as is", without warranty of uninterrupted or error-free operation, to the extent permitted by law.
+
+9. Liability
+To the extent permitted by law, the publisher is not liable for indirect damage or data loss related to the use of Omnivia. Nothing in this agreement removes the rights the law grants you, in particular as a consumer.
+
+10. Term and end
+This agreement applies for as long as you use Omnivia. You end it whenever you like by uninstalling the program. Your photos, videos and music are not touched.
+
+11. Applicable law
+French law, unless your country of residence has more protective rules.
+
+12. Contact
+https://github.com/Nekotenshi01/Omnivia

@@ -32,6 +32,11 @@ try {
   Copy-Item -LiteralPath "$target\release\omnivia.exe", $Ffmpeg "$work\stage"
   Copy-Item -LiteralPath LICENSE "$work\stage\licences\Omnivia-MIT.txt"
   Copy-Item -LiteralPath $FfmpegLicense "$work\stage\licences\FFmpeg-LGPL-2.1.txt"
+  # Inno Setup reconnaît l'UTF-8 à sa marque de début ; le Bloc-notes aussi.
+  foreach ($language in 'fr', 'en') {
+    $text = Get-Content -LiteralPath "legal\CLUF.$language.txt" -Raw -Encoding UTF8
+    [IO.File]::WriteAllText("$work\stage\licences\CLUF.$language.txt", ($text -replace '\r?\n', "`r`n"), (New-Object Text.UTF8Encoding $true))
+  }
   Copy-Item packaging\ffmpeg\NOTICE.txt "$work\stage\licences\FFmpeg-NOTICE.txt"
   Copy-Item packaging\ffmpeg\build.sh "$work\stage\licences\FFmpeg-build.sh"
   Copy-Item ui\OFL-HankenGrotesk.txt "$work\stage\licences\HankenGrotesk-OFL.txt"

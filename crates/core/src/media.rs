@@ -35,6 +35,16 @@ impl Media {
         .find_map(|(list, media)| list.contains(&extension).then_some(media))
     }
 
+    /// Extensions reconnues, sans point et en minuscules.
+    #[must_use]
+    pub fn extensions(self) -> &'static [&'static str] {
+        match self {
+            Self::Image => IMAGES,
+            Self::Video => VIDEOS,
+            Self::Audio => AUDIOS,
+        }
+    }
+
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {

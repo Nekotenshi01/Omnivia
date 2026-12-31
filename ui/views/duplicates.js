@@ -15,8 +15,9 @@ let host = null;
 
 async function load(context) {
   const target = host;
-  const groups = await context.actions.call('get_duplicates', { decision: filter === 'open' ? null : filter });
-  if (!groups || target !== host) return;
+  const groups = await context.actions.load(target, 'get_duplicates', { decision: filter === 'open' ? null : filter }, () => load(context));
+  if (target !== host) return;
+  if (!groups) { shown = ''; return; }
   const signature = JSON.stringify([filter, groups]);
   if (signature === shown) return;
   shown = signature;

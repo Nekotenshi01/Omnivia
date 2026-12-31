@@ -10,6 +10,7 @@ pub mod outbox;
 pub mod print;
 pub mod recycle;
 pub mod share;
+pub mod startup;
 pub mod thumbs;
 
 use std::os::windows::ffi::OsStrExt;
@@ -27,6 +28,20 @@ pub enum Error {
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+/// Message de Windows, quand la fenêtre d’Omnivia ne peut pas s’ouvrir.
+pub fn alert(title: &str, text: &str) {
+    use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+    // SAFETY : chaînes vivantes pendant l’appel, aucune fenêtre parente.
+    unsafe {
+        MessageBoxW(
+            None,
+            &windows_core::HSTRING::from(text),
+            &windows_core::HSTRING::from(title),
+            MB_OK | MB_ICONERROR,
+        );
+    }
+}
 
 /// Chaîne UTF-16 terminée par un zéro, sans perte pour les noms Windows.
 pub(crate) fn wide(path: &Path) -> Vec<u16> {

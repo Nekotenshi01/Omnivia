@@ -26,8 +26,10 @@ function collection(id, iconName, { fetch, draw, top, selectable = true, actions
     const target = host;
     ticket += 1;
     const mine = ticket;
-    const page = await fetch(context, { media: kind === 'all' ? null : kind, pages });
-    if (!page || target !== host || mine !== ticket) return;
+    const read = (command, args) => context.actions.load(target, command, args, () => restart(context));
+    const page = await fetch(read, { media: kind === 'all' ? null : kind, pages });
+    if (target !== host || mine !== ticket) return;
+    if (!page) { shown = ''; return; }
     const signature = JSON.stringify(page);
     if (signature === shown) return;
     shown = signature;
@@ -85,9 +87,6 @@ function collection(id, iconName, { fetch, draw, top, selectable = true, actions
   };
 }
 
-/** Lecture simple : elle n’efface pas le message affiché, sauf en cas d’échec. */
-const read = (context, command, args) => context.invoke(command, args).catch(() => context.actions.call(command, args));
-
 const list = ({ context, page, grid, more }, title) => el('section', { class: 'media-group' },
   title && el('h2', {}, title),
   grid(context, page.items),
@@ -98,7 +97,7 @@ const list = ({ context, page, grid, more }, title) => el('section', { class: 'm
 let query = '';
 
 export const search = collection('search', 'search', {
-  fetch: (context, args) => (query.trim() ? read(context, 'search', { ...args, query }) : { items: [], albums: [], total: 0, blank: true }),
+  fetch: (read, args) => (query.trim() ? read('search', { ...args, query }) : { items: [], albums: [], total: 0, blank: true }),
   top: ({ context, filter, restart }) => {
     let timer = null;
     const input = el('input', { type: 'search', id: 'query', maxLength: 200, autocomplete: 'off', value: query });
@@ -144,7 +143,7 @@ export const search = collection('search', 'search', {
 // --- Favoris ---------------------------------------------------------------
 
 export const favorites = collection('favorites', 'star', {
-  fetch: (context, args) => read(context, 'get_favorites', args),
+  fetch: (read, args) => read('get_favorites', args),
   top: ({ filter }) => [filter],
   draw: (view) => (view.page.total
     ? [list(view)]
@@ -160,7 +159,7 @@ const PERIODS = [
 ];
 
 export const recent = collection('recent', 'clock', {
-  fetch: (context, { media }) => read(context, 'get_recents', { media }),
+  fetch: (read, { media }) => read('get_recents', { media }),
   selectable: false,
   top: ({ filter }) => [filter],
   actions: ({ context, page, restart }) => [page.total > 0 && el('button', {

@@ -3,7 +3,7 @@
 Application Windows de gestion de photos, vidéos et musiques. Les albums sont les
 dossiers du disque, et rien n’est déplacé sans action de votre part.
 
-**État : version 2.0.0 (étape 14).** Nouveautés : [historique des versions](CHANGELOG.md).
+**État : version 2.1.0 (étape 15).** Nouveautés : [historique des versions](CHANGELOG.md).
 
 ## Installer
 Lancer `Omnivia-setup.exe` (Windows 11, 64 bits). Ni droits d’administrateur ni Internet ; FFmpeg
@@ -75,4 +75,5 @@ cargo build -p omnivia && dbus-run-session -- xvfb-run -a node tests/e2e/smoke.m
 Versions exactes dans `Cargo.lock`.
 
 ## Licence
-MIT, © 2026 Nekotenshi.
+MIT, © 2026 Nekotenshi. L’installateur présente aussi un [contrat de licence](legal/CLUF.fr.txt), modèle non
+validé par un professionnel du droit ; en cas de contradiction, la licence MIT l’emporte.

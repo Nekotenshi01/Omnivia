@@ -16,6 +16,8 @@ use crate::{log, Library};
 
 /// Entrées affichées à chaque demande.
 const PAGE: i64 = 120;
+/// Tuiles de l’accueil : de quoi en écarter quelques-unes sans image.
+const MOSAIC: i64 = 40;
 
 pub(crate) type Answer<T> = Result<T, &'static str>;
 
@@ -84,6 +86,15 @@ fn kind(media: Option<String>) -> Option<Media> {
 
 fn entries(pages: usize) -> usize {
     pages.clamp(1, 1000) * PAGE as usize
+}
+
+/// Quelques fichiers au hasard pour l’accueil : identifiant et modification.
+#[tauri::command]
+pub async fn get_mosaic(app: AppHandle, media: String) -> Answer<Vec<(i64, i64)>> {
+    work(app, move |store, _| {
+        Ok(store.mosaic(Media::parse(&media), MOSAIC)?)
+    })
+    .await
 }
 
 #[tauri::command]

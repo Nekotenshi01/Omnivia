@@ -196,6 +196,31 @@ aussi les copies identiques, les favoris et les récents du fichier.
 Non vérifié : sous Windows, « Ouvrir avec » et la page des applications par défaut après une vraie
 installation, le son de la notification, l'extrait et le spectre d'une vidéo dans WebView2.
 
+## Étape 15 : version 2.1.0
+
+Demandes du propriétaire, reçues le 31/12/2026. Résumé pour l'usage : `CHANGELOG.md`. Points techniques :
+
+- **Application par défaut** : Windows interdit à un programme de se l'attribuer. L'installateur inscrit
+  les formats cochés ; l'installateur et Paramètres ouvrent la page de Windows.
+- **Déjà installé** : l'installateur compare les versions et propose de réparer (même version) ou de mettre
+  à jour (plus ancienne). Il refuse de remplacer une version plus récente, même en mode silencieux.
+- **Ouverture à la connexion** : clé `Run` de l'utilisateur, argument `--connexion`. Un blocage dans le
+  Gestionnaire des tâches est respecté et affiché. « Lancer en réduit » ne joue qu'à la connexion.
+- **Erreurs** : `ui/components/faults.js` relie chaque code à un type, une page et des conseils ; un
+  contrôle de bout en bout signale tout code sans texte.
+- **Vidéos sans image** : l'image est tirée par la page (`ui/components/frames.js`), puis gardée avec les
+  miniatures. Une vidéo que Windows ne sait pas lire garde une carte de couleur.
+- **CLUF** : modèle à faire relire par un professionnel du droit. Le code reste sous licence MIT.
+
+Exécuté le 31/12/2026 : 112 essais Rust sous Windows, 146 contrôles de bout en bout sous Linux dans trois
+tailles de fenêtre, conformité de l’interface (0 erreur), captures sombres et claires. Sous Windows, programme réel avec une base d'essai (mosaïques, images
+tirées de WebM, MKV et MP4, clé de connexion, réduit, arrière-plan), et installations d'essai (formats
+par défaut, partiels, aucun ; mise à jour depuis la 2.0.0 ; désinstallation sans trace dans les classes
+du registre).
+
+Non vérifié : une vraie reconnexion à Windows, le choix par défaut confirmé dans Windows, le blocage par
+le Gestionnaire des tâches.
+
 ## Problèmes connus
 
 - Après une coupure pendant une copie, un fichier `.omnivia-tmp-…` peut rester un jour ; l'analyse

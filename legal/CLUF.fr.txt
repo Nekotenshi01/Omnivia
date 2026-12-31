@@ -1,0 +1,43 @@
+CONTRAT DE LICENCE UTILISATEUR FINAL (CLUF)
+Omnivia, version 1 du contrat, 31 décembre 2026
+
+Modèle généré, non validé par un professionnel du droit.
+Points à faire valider : juridiction applicable, titulaire des droits, clauses de garantie et de responsabilité, droits des consommateurs, traitement des données, durée et résiliation.
+
+1. Objet
+Ce contrat fixe les conditions d'utilisation du programme Omnivia, édité par Nekotenshi (« l'éditeur »). En choisissant « Je comprends et j'accepte », vous l'acceptez. Si vous le refusez, n'installez pas Omnivia : rien ne sera modifié sur votre ordinateur.
+
+2. Droits accordés
+Omnivia est gratuit. Vous pouvez l'installer et l'utiliser sur autant d'ordinateurs que vous le voulez, à titre privé ou professionnel.
+Son code source est publié sous licence MIT. Cette licence, installée avec le programme dans le dossier « licences », vous permet de copier, modifier et redistribuer le code. Si ce contrat la contredit, la licence MIT l'emporte.
+
+3. Usage attendu
+Vous vous engagez à n'utiliser Omnivia qu'avec des fichiers que vous avez le droit de détenir, de modifier ou de partager.
+
+4. Propriété
+Vos photos, vidéos et musiques restent à vous. L'éditeur n'acquiert aucun droit sur elles. Les droits sur Omnivia restent à l'éditeur, dans les limites de la licence MIT.
+
+5. Composants d'autres auteurs
+Omnivia est livré avec FFmpeg (licence LGPL 2.1 ou plus récente) et la police Hanken Grotesk (licence OFL 1.1). Leurs licences sont dans le dossier « licences ».
+
+6. Vos données
+Omnivia travaille sur votre ordinateur. Il n'envoie ni vos fichiers, ni vos informations, ni des statistiques d'usage à l'éditeur. Un fichier ne quitte l'ordinateur que si vous le partagez vous-même, avec l'application que vous choisissez.
+L'index, les favoris, les réglages et les copies gardées avant retouche sont rangés dans votre dossier utilisateur Windows.
+
+7. Vos fichiers
+Omnivia peut, à votre demande, modifier, déplacer ou mettre à la Corbeille des fichiers. Gardez une sauvegarde de ce qui compte pour vous.
+
+8. Garantie
+Omnivia est fourni « en l'état », sans garantie de fonctionnement continu ni d'absence d'erreur, dans les limites permises par la loi.
+
+9. Responsabilité
+Dans les limites permises par la loi, l'éditeur n'est pas responsable des dommages indirects ni des pertes de données liés à l'utilisation d'Omnivia. Rien dans ce contrat ne retire les droits que la loi vous garantit, notamment comme consommateur.
+
+10. Durée et fin
+Ce contrat s'applique tant que vous utilisez Omnivia. Vous y mettez fin quand vous le voulez, en désinstallant le programme. Vos photos, vidéos et musiques ne sont pas touchées.
+
+11. Droit applicable
+Droit français, sauf règle plus protectrice de votre pays de résidence.
+
+12. Contact
+https://github.com/Nekotenshi01/Omnivia

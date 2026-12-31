@@ -1,7 +1,7 @@
 # Omnivia : notes pour Claude
 
 Application Windows 11 de gestion de photos, vidéos et musiques (Rust, Tauri 2, interface
-HTML/CSS/JS sans cadriciel). Version 2.0.0 : étapes 01 à 14 faites. État détaillé, problèmes connus et
+HTML/CSS/JS sans cadriciel). Version 2.1.0 : étapes 01 à 15 faites. État détaillé, problèmes connus et
 suite proposée : `docs/RAPPORT-FINAL.md`.
 
 ## Façon de travailler voulue par le propriétaire
@@ -37,6 +37,7 @@ Doublons par empreinte du contenu, jamais supprimés automatiquement.
 | `crates/player` | Lecteur musical et conversion par FFmpeg |
 | `crates/platform` | **Seul** code qui appelle Windows (`unsafe`) |
 | `app` | Commandes Tauri |
+| `legal` | CLUF en français et en anglais, lu par l'installateur et l'application |
 | `ui` | Interface ; textes dans `ui/i18n` (français et anglais, mêmes clés) |
 
 ## Commandes

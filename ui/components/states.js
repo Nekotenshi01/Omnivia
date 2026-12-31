@@ -19,11 +19,3 @@ export const banner = (kind, message) => el(
   icon(kind === 'success' ? 'check' : 'alert'),
   el('span', { class: 'grow' }, message),
 );
-
-export const errorBanner = (message, retry) => el(
-  'div',
-  { class: 'alert is-error', role: 'alert' },
-  icon('error'),
-  el('span', { class: 'grow' }, message),
-  retry ? el('button', { type: 'button', class: 'btn', onclick: retry }, t('action.retry')) : null,
-);

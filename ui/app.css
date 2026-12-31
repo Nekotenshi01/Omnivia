@@ -1,6 +1,6 @@
 /* Mise en page propre à Omnivia, chargée après components.css. La seule couleur écrite ici est l’accent. */
 :root { --accent: #0037ff; }
-/* ds-pending: accent-strong, nouvelle valeur à valider par le propriétaire. L’accent d’encre vise un contraste de 3 sur les cartes ; un texte, ou un tracé posé sur un relief, en demande plus. */
+/* ds-adapt: accent-strong, valeur acceptée par le propriétaire. L’accent d’encre vise un contraste de 3 sur les cartes ; un texte, ou un tracé posé sur un relief, en demande plus. */
 :root { --accent-strong: color-mix(in srgb, var(--accent-ink) 70%, var(--text-primary)); }
 :is(.capsule, .menu, .pick, .nav-item.is-active, .song.is-current, .btn[aria-pressed=true]) { --accent-ink: var(--accent-strong); }
 #title:focus { outline: 0; }
@@ -65,6 +65,48 @@ progress.meter::-webkit-progress-value { border-radius: var(--radius-pill); back
 .tile .count { font-size: var(--fs-title); font-weight: var(--fw-title); letter-spacing: var(--ls-title); line-height: var(--lh-title); font-variant-numeric: tabular-nums; }
 .home-tiles { grid-template-columns: repeat(auto-fit, minmax(min(calc(var(--space-56) * 4), 100%), 1fr)); }
 
+/* ds-adapt: mosaïque de la galerie au fond d’une carte ; un voile garde le chiffre lisible. */
+.home-tiles .tile { position: relative; isolation: isolate; overflow: hidden; align-content: end; min-height: calc(var(--space-56) * 4); }
+.home-tiles .tile > :not(.mosaic) { position: relative; }
+.mosaic { position: absolute; z-index: -1; inset: 0; display: grid; grid-template-rows: repeat(var(--rows, 3), minmax(0, 1fr)); grid-auto-flow: column; grid-auto-columns: max-content; direction: rtl; justify-content: start; gap: var(--space-4); }
+.mosaic img { height: 100%; aspect-ratio: 4 / 3; object-fit: cover; opacity: 0; transition: opacity var(--dur-slide), transform var(--dur-slide) var(--ease-slide); }
+.mosaic[data-mosaic=video] img { aspect-ratio: 16 / 9; }
+.mosaic[data-mosaic=audio] img { aspect-ratio: 1; }
+.mosaic img.is-ready { opacity: 1; }
+.mosaic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top right, var(--surface-card) 22%, color-mix(in srgb, var(--surface-card) 78%, transparent) 48%, transparent 82%); transition: opacity var(--dur-hover); }
+.home-tiles .tile:hover .mosaic img { transform: scale(1.04); }
+.home-tiles .tile .meta { color: var(--text-primary); }
+
+/* ds-adapt: page d’erreur : une image, le type, le titre, l’explication et les conseils. */
+.fault { display: grid; justify-items: center; gap: var(--gap-card); text-align: center; }
+.fault > * { max-width: calc(var(--space-56) * 9); }
+.fault > :is(h2, p) { color: var(--text-primary); }
+.fault > .meta { color: var(--text-secondary); }
+.fault-art { position: relative; display: grid; place-items: center; width: calc(var(--space-56) * 2); aspect-ratio: 1; border-radius: var(--radius-round); background: radial-gradient(var(--fault-soft) 62%, transparent 63%), var(--fault-soft); --fault: var(--state-error); --fault-soft: color-mix(in srgb, var(--fault) 16%, transparent); }
+:is([data-type=input], [data-type=place], [data-type=share], [data-type=print], [data-type=windows]) > .fault-art { --fault: var(--state-warning); }
+[data-type=format] > .fault-art { --fault: var(--accent-ink); }
+.fault-art > .icon { width: var(--space-40); height: var(--space-40); color: var(--fault); }
+.fault-art > span { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: var(--space-32); height: var(--space-32); border-radius: var(--radius-round); background: var(--surface-card-nested); color: var(--fault); }
+.fault-art > span .icon { width: var(--space-18); height: var(--space-18); }
+.fault > .fault-type { color: var(--text-secondary); font-size: var(--fs-label); font-weight: var(--fw-medium); }
+.fault-help { padding: var(--pad-group); border-radius: var(--radius-md); background: var(--surface-card-nested); color: var(--text-primary); text-align: left; }
+.fault-help ul { display: grid; gap: var(--space-6); margin: var(--space-8) 0 0; padding-left: var(--space-18); }
+.fault-code { overflow-wrap: anywhere; user-select: text; }
+.stage > .fault { max-height: 100%; overflow: auto; }
+.alert[data-fault] .grow small { display: block; }
+
+/* ds-adapt: contrat de licence, dans une boîte qui défile. */
+.license { max-height: 50vh; overflow: auto; padding: var(--pad-group); border-radius: var(--radius-md); background: var(--surface-card-nested); white-space: pre-line; user-select: text; }
+
+/* ds-adapt: formats confiés à Omnivia, une ligne par famille. */
+#formats { display: grid; gap: var(--gap-card); }
+.format-row { display: grid; gap: var(--space-8); }
+.format-row small { display: block; font-size: var(--fs-label); }
+.formats { display: flex; flex-wrap: wrap; gap: var(--space-6); margin: 0; padding: 0; list-style: none; }
+.formats li { display: inline-flex; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-8); border-radius: var(--radius-pill); background: var(--surface-card-nested); color: var(--text-secondary); font-size: var(--fs-caption); }
+.formats li.is-ours { background: var(--accent-soft); color: var(--text-primary); }
+.formats .icon { width: var(--space-14); height: var(--space-14); }
+
 /* ---------- Images, vidéos et albums ---------- */
 /* ds-adapt: vignette de média. L’image est le bouton ; elle reste plate au repos, comme sur la maquette validée. */
 .media-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--space-56) * 4), 100%), 1fr)); gap: var(--gap-columns); }
@@ -81,6 +123,8 @@ progress.meter::-webkit-progress-value { border-radius: var(--radius-pill); back
 .thumb { position: relative; display: grid; place-items: center; align-content: center; gap: var(--space-8); aspect-ratio: 4 / 3; overflow: hidden; padding: var(--space-12); border-radius: var(--radius-lg); background: var(--surface-card); color: var(--text-secondary); }
 .thumb > .icon { width: var(--space-32); height: var(--space-32); color: var(--accent-ink); --icon-secondary: var(--accent); }
 .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* ds-adapt: vidéo sans image lisible : un fond à la couleur d’Omnivia. */
+.thumb.is-made { background: linear-gradient(135deg, var(--accent-soft), var(--surface-card-nested)); }
 .thumb-name { max-width: 100%; font-size: var(--fs-label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ds-adapt: repères posés sur une vignette (favori, copies, choix), sur un fond plein pour rester lisibles. */
 .mark { position: absolute; z-index: var(--z-item); display: inline-flex; align-items: center; gap: var(--space-6); min-height: var(--space-28); padding: var(--space-4) var(--space-10) var(--space-4) var(--space-6); border-radius: var(--radius-pill); background: var(--surface-window); color: var(--text-primary); font-size: var(--fs-caption); }

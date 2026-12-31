@@ -1,6 +1,7 @@
 // Impression d’une image : l’aperçu et l’imprimante suivent la même mise en page.
+import { faultText } from '../components/faults.js';
 import { el, icon } from '../components/dom.js';
-import { banner, empty, loading } from '../components/states.js';
+import { banner, loading } from '../components/states.js';
 import { segmented } from '../components/tiles.js';
 import { t } from '../i18n.js';
 
@@ -39,7 +40,7 @@ function build(context, host, info, printers) {
     } catch (code) {
       send.disabled = true;
       sheet.replaceChildren();
-      status.replaceChildren(banner('warning', t(`error.${code}`)));
+      status.replaceChildren(banner('warning', faultText(code)));
       return;
     }
     if (mine !== ticket) return;
@@ -63,7 +64,7 @@ function build(context, host, info, printers) {
       try {
         papers = await context.invoke('get_papers', { printer: printer.value });
       } catch (code) {
-        context.actions.warn(t(`error.${code}`));
+        context.actions.fail(code);
       }
     }
     paper.replaceChildren(...papers.map((p) => el('option', { value: String(p.id) }, p.name)));
@@ -83,7 +84,7 @@ function build(context, host, info, printers) {
       await context.invoke('print_image', { id, order });
       status.replaceChildren(banner('success', t('print.queued')));
     } catch (code) {
-      status.replaceChildren(banner('warning', t(`error.${code}`)));
+      status.replaceChildren(banner('warning', faultText(code)));
     }
     send.disabled = false;
   });
@@ -108,9 +109,8 @@ export default {
   render: (context) => {
     context.header({ title: t('files.print'), subtitle: '' });
     const host = el('div', { class: 'stack' }, loading());
-    Promise.all([context.actions.call('edit_open', { id: context.tool.id }), context.actions.call('get_printers')]).then(([info, printers]) => {
+    Promise.all([context.actions.load(host, 'edit_open', { id: context.tool.id }, context.rerender), context.actions.load(host, 'get_printers', {}, context.rerender)]).then(([info, printers]) => {
       if (info && printers) build(context, host, info, printers);
-      else host.replaceChildren(empty('print', t(info ? 'error.printer_failed' : 'error.unreadable')));
     });
     return [host];
   },
