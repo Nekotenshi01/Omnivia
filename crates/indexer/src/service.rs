@@ -78,6 +78,10 @@ impl Indexer {
         let store = Store::open(database)?;
         let (sender, receiver) = channel();
         let shared = Arc::new(Shared::default());
+        // La première analyse est déjà due : l’interface ne doit pas dire « à jour ».
+        if let Ok(mut status) = shared.status.lock() {
+            status.phase = Phase::Scanning;
+        }
         let worker = Worker {
             engine: Engine::new(store),
             data_dir: database.parent().map(Path::to_path_buf),

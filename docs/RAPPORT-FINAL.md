@@ -1,0 +1,137 @@
+# Étape 09 : audit et rapport final de la bêta
+
+## Comment lire ce rapport
+
+- **Linux** : tests automatiques et essai de bout en bout de la vraie application. La Corbeille,
+  le partage et l'imprimante y sont remplacés par des dossiers d'essai.
+- **Windows** : `tester.cmd` et essais manuels, lancés par le propriétaire. Les résultats connus
+  datent des **étapes 02 à 08**. Ce qui a changé à l'étape 09 n'y a **pas** été essayé.
+
+## Fonctionnalités terminées
+
+| Fonction | Linux | Windows (jusqu'à l'étape 08) |
+|---|---|---|
+| Analyse des dossiers, synchronisation | tests, bout en bout | tests, surveillance en 1,1 s |
+| Exclusions | tests, bout en bout | tests |
+| Albums imbriqués, couvertures | tests, bout en bout | tests |
+| Dates, métadonnées (lecture, écriture) | tests, bout en bout | tests, essais manuels |
+| Doublons | tests, bout en bout | tests |
+| Miniatures | tests, bout en bout | tests, essais manuels |
+| Visionneuse, vidéo, diaporama | bout en bout (affichage) | essais manuels |
+| Lecture musicale, arrière-plan | bout en bout (son simulé) | 10 formats lus, essais manuels |
+| Retouche | tests, bout en bout | essais déclarés réussis |
+| Déplacements, renommages | tests, bout en bout | tests, essais déclarés réussis |
+| Suppressions (Corbeille) | bout en bout (simulée) | envoi réel testé, essais déclarés réussis |
+| Partage (LocalSend, Gmail, Windows) | bout en bout (simulé) | LocalSend détecté, essais déclarés réussis |
+| Impression | mise en page, bout en bout (simulée) | PDF réel écrit, essais déclarés réussis |
+
+« Essais déclarés réussis » : réponse « tout pass » du propriétaire après les étapes 07 et 08.
+L'essai « autre disque » dépend du matériel : son exécution n'est pas confirmée.
+
+## Fonctionnalités incomplètes
+
+- **Favoris, Récents, Recherche** : les entrées du menu existent et annoncent « Non disponible ».
+  Aucune étape ne les a développées.
+- **Installateur** : prévu à l'étape 01, non réalisé. La bêta est un dossier à copier, non signé
+  (SmartScreen peut avertir), sans désinstallateur.
+- **Journal d'opérations** : prévu à l'étape 01, non réalisé. La sûreté repose sur « la source reste
+  tant que la copie n'est pas vérifiée » et sur la relecture du disque au démarrage.
+- **Restauration depuis Omnivia** : la Corbeille de Windows s'en charge.
+
+## Ce que l'étape 09 a corrigé
+
+| Problème | Correction |
+|---|---|
+| La vérification GitHub échouait à chaque envoi, avant tout test (dépôt en SHA-256) | Clonage direct |
+| Base endommagée : aucune issue depuis l'application | « Repartir d'une base neuve », l'ancienne est conservée |
+| Un double clic pouvait lancer deux fois une action | Bouton bloqué pendant l'action |
+| « À jour » pouvait s'afficher avant la première analyse | État « analyse » dès le démarrage |
+| Toutes les vignettes d'une page calculées d'un coup | Seules celles proches de l'écran ; 3 à 6 fils |
+| Une panne dans un décodeur pouvait arrêter un fil de vignettes | Panne contenue, notée au journal |
+| Fiche : actions et informations loin sous l'image | Actions au-dessus ; deux colonnes en grand écran |
+| Albums : chemin et actions mêlés | Chemin à gauche, actions à droite |
+| Dossier affiché avec une barre finale | Retirée |
+| Accueil : liste « Modules » de développement | Retirée |
+| Prototypes de l'étape 02, textes inutilisés | Retirés (dans l'historique Git) |
+
+## Tests réussis et échoués
+
+| Contrôle | Résultat |
+|---|---|
+| `cargo test --workspace` (Linux) | 71 réussis, 0 échec |
+| `smoke.mjs` à 1100 × 720, 1920 × 1080 et 560 × 560 | 103 contrôles réussis |
+| `cargo clippy -D warnings` (Linux et cible Windows) | aucune alerte |
+| Conformité au design system, `scan_project.py` | 0 erreur |
+| `cargo audit` | 0 vulnérabilité, 4 bibliothèques « non maintenues » |
+| Arrêt brutal pendant l'analyse (3 instants) | base saine, analyse reprise, 20 200 fichiers |
+
+Robustesse vérifiée : fichiers vides, tronqués, aléatoires et image annonçant 100 000 × 100 000
+pixels (refusés, jamais modifiés) ; disque retiré puis remis ; actions simultanées pendant
+l'analyse (aucun fichier perdu) ; chemins et noms invalides refusés ; base endommagée.
+Accès refusé : testé sous Windows ; non testable sous Linux avec le compte utilisé.
+
+## Performances observées
+
+Mesurées **sous Linux** (4 cœurs, sans carte graphique), programme optimisé, 20 200 fichiers dont
+200 photos 4000 × 3000 (`tests/perf/mesure.mjs`). Elles ne prédisent pas celles de votre PC.
+
+| Mesure | Valeur |
+|---|---|
+| Démarrage | 1,0 à 1,2 s |
+| Première analyse complète | 4,2 s |
+| Vue Images, vue Albums, ouverture d'un album | 70 à 190 ms |
+| Vignettes à l'écran, grandes photos, à froid | 0,6 s (12 visibles) |
+| Mémoire : application + moteur web | 190 + 320 Mo ; 260 + 400 Mo après les vignettes |
+| Processeur au repos | environ 1 s sur 20 s, surtout le rendu logiciel de la machine d'essai |
+
+Sous Windows (essai de volume, étape 08, 20 000 petits fichiers) : inventaire 1,1 s, lecture des
+contenus 10,2 s, nouvel inventaire 59 ms.
+
+## Problèmes connus
+
+- Après une coupure pendant une copie, un fichier `.omnivia-tmp-…` peut rester ; il est ignoré par
+  l'analyse et peut être supprimé à la main.
+- Les copies de sauvegarde des métadonnées (`sauvegardes/` dans les données) ne sont jamais
+  purgées.
+- Le cache des vignettes n'a pas de taille maximale.
+- Une très petite image reste très petite dans l'écran de retouche.
+- HEIC, RAW et vignettes vidéo dépendent des codecs installés dans Windows.
+- LocalSend du Microsoft Store n'est pas détecté.
+- Non essayé : disque réellement débranché en cours d'action, partage réseau volumineux, fichiers
+  OneDrive « en ligne », chemins de plus de 260 caractères, plusieurs écrans, lecteur d'écran.
+- Construction avec la chaîne MSVC de Windows : non vérifiée depuis l'étape 09 (les paquets
+  livrés sont construits avec la chaîne GNU).
+
+## Dépendances nécessaires
+
+- **Pour utiliser** : Windows 11 64 bits, WebView2 (fourni avec Windows 11). `ffmpeg.exe` à côté
+  d'`omnivia.exe` pour les formats audio que Windows n'ouvre pas. LocalSend et une imprimante :
+  facultatifs.
+- **Pour construire** : Rust 1.92 ou plus récent (MSVC), outils de génération C++, Windows SDK,
+  Git 2.42 ou plus récent (dépôt SHA-256).
+- **Pour l'essai de bout en bout** : Linux ou WSL avec WebKitWebDriver, Xvfb, Node,
+  `tauri-driver`.
+- Avant de diffuser à d'autres : vérifier les brevets AAC et WMA liés à FFmpeg.
+
+## Recommandations
+
+1. Essayer l'étape 09 sous Windows (ci-dessous), puis fusionner dans `main`.
+2. Développer Recherche, Récents et Favoris, ou retirer ces entrées.
+3. Créer l'installateur avec désinstallation, puis signer le programme.
+4. Borner le cache et les sauvegardes ; nettoyer les fichiers temporaires restés après une coupure.
+5. Refaire les mesures de mémoire et de démarrage sous Windows.
+
+## Essais de l'étape 09 sous Windows
+
+`tester.cmd`, puis à la main :
+
+| # | Action | Résultat attendu |
+|---|---|---|
+| 1 | Ouvrir la fiche d'une photo, fenêtre normale puis maximisée | Boutons visibles sans défiler ; deux colonnes si large |
+| 2 | Ouvrir un grand album et faire défiler | Vignettes qui apparaissent au fil du défilement |
+| 3 | Double-cliquer sur « Déplacer » dans la boîte de déplacement | Un seul déplacement |
+| 4 | Albums : chemin et boutons | Chemin à gauche, « Diaporama » et « Ajouter » à droite |
+| 5 | Fermer Omnivia, renommer `omnivia.sqlite` de côté, mettre à sa place un fichier texte renommé, relancer | Message « endommagée » et « Repartir d'une base neuve » ; puis remettre votre base |
+
+La base se trouve dans `%LOCALAPPDATA%\io.github.nekotenshi01.omnivia`. Pour l'essai 5,
+**gardez une copie de votre base avant**.

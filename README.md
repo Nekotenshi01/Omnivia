@@ -3,15 +3,17 @@
 Application Windows de gestion de photos, vidéos et musiques. Les albums sont les
 dossiers du disque, et rien n’est déplacé sans action de votre part.
 
-**État : lecteur musical (étape 06).** Les favoris et la recherche restent à développer.
+**État : bêta (étape 09).** Favoris, Récents et Recherche ne sont pas développés, et il n’y a pas
+encore d’installateur.
 
+- [Rapport final de la bêta : état, problèmes connus, performances](docs/RAPPORT-FINAL.md)
 - [Analyse et architecture](docs/ARCHITECTURE.md)
+- [Étapes 07 et 08 : retouche, fichiers, partage, impression et essais](docs/ETAPE-07-08.md)
 - [Étape 06 : lecteur musical, playlists, arrière-plan et essais](docs/ETAPE-06.md)
 - [Étape 05 : visionneuse, vidéo, diaporama, formats et essais](docs/ETAPE-05.md)
 - [Étape 04 : albums, métadonnées, doublons et essais](docs/ETAPE-04.md)
 - [Étape 03 : analyse, limites et essais](docs/ETAPE-03.md)
 - [Étape 02 : fondations](docs/ETAPE-02.md)
-- [Essayer les prototypes](docs/PROTOTYPES.md)
 - [Règles suivies](RULES-CHECKLIST.md)
 
 ## Construire (Windows)
@@ -25,7 +27,7 @@ cargo test --workspace
 cargo build --release -p omnivia
 ```
 
-L’exécutable est produit dans `target/release/omnivia.exe`. Les prototypes : `-p omnivia-proto`.
+L’exécutable est produit dans `target/release/omnivia.exe`.
 
 Essai de bout en bout (sous Linux, avec WebKitWebDriver, `tauri-driver` et Xvfb) :
 

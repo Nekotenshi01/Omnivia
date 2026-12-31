@@ -11,7 +11,7 @@ use image::{DynamicImage, ImageReader, Limits};
 
 use crate::{Error, Result};
 
-fn decode(path: &Path) -> Option<DynamicImage> {
+pub(crate) fn decode(path: &Path) -> Option<DynamicImage> {
     let mut reader = ImageReader::open(path).ok()?.with_guessed_format().ok()?;
     // Une image démesurée ne doit pas épuiser la mémoire.
     let mut limits = Limits::default();
@@ -21,7 +21,7 @@ fn decode(path: &Path) -> Option<DynamicImage> {
 }
 
 /// Sens de prise de vue déclaré par l’appareil (EXIF « Orientation »).
-fn oriented(image: DynamicImage, path: &Path) -> DynamicImage {
+pub(crate) fn oriented(image: DynamicImage, path: &Path) -> DynamicImage {
     let orientation = std::fs::File::open(path)
         .ok()
         .and_then(|file| {

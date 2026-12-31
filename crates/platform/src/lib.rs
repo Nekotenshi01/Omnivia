@@ -1,5 +1,4 @@
 //! Seul module qui appelle les API Windows (ARC-07).
-//! Les prototypes de l’étape 02 valident les points les plus risqués.
 
 #![cfg(windows)]
 
@@ -7,6 +6,7 @@ pub mod audio;
 pub mod fsinfo;
 pub mod fsops;
 pub mod open;
+pub mod outbox;
 pub mod print;
 pub mod recycle;
 pub mod share;

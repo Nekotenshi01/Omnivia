@@ -1,5 +1,6 @@
 //! Contenu des fichiers : métadonnées (lecture et écriture) et miniatures.
 
+pub mod edit;
 mod iptc;
 mod jpeg;
 mod png;
@@ -104,4 +105,20 @@ fn clean(text: &str) -> Option<String> {
         .take(MAX_TEXT)
         .collect();
     (!text.is_empty()).then_some(text)
+}
+
+/// La photo dit-elle où elle a été prise (EXIF GPS) ?
+#[must_use]
+pub fn has_location(path: &std::path::Path) -> bool {
+    std::fs::File::open(path)
+        .ok()
+        .and_then(|file| {
+            exif::Reader::new()
+                .read_from_container(&mut std::io::BufReader::new(file))
+                .ok()
+        })
+        .is_some_and(|data| {
+            data.get_field(exif::Tag::GPSLatitude, exif::In::PRIMARY)
+                .is_some()
+        })
 }

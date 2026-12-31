@@ -15,11 +15,11 @@ use crate::{log, Library};
 /// Entrées affichées à chaque demande.
 const PAGE: i64 = 120;
 
-type Answer<T> = Result<T, &'static str>;
+pub(crate) type Answer<T> = Result<T, &'static str>;
 
 /// Les actions lisent parfois de gros fichiers : elles s’exécutent hors du fil
 /// de l’interface, avec leur propre connexion.
-async fn work<T: Send + 'static>(
+pub(crate) async fn work<T: Send + 'static>(
     app: AppHandle,
     action: impl FnOnce(&Store, &Path) -> ops::Result<T> + Send + 'static,
 ) -> Answer<T> {
@@ -38,7 +38,7 @@ async fn work<T: Send + 'static>(
 }
 
 /// Le lecteur lâche le fichier avant qu’on le modifie.
-async fn release(app: &AppHandle, id: i64) {
+pub(crate) async fn release(app: &AppHandle, id: i64) {
     let app = app.clone();
     let _ = tauri::async_runtime::spawn_blocking(move || {
         app.state::<crate::player::Handle>().release(id);
@@ -48,7 +48,7 @@ async fn release(app: &AppHandle, id: i64) {
 
 /// Envoi à la Corbeille de Windows. Ailleurs, refus : rien n’est jamais
 /// supprimé définitivement.
-fn trash(path: &Path) -> Result<(), String> {
+pub(crate) fn trash(path: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
         omnivia_platform::recycle::recycle(path).map_err(|e| e.to_string())
@@ -83,6 +83,9 @@ pub struct MediaInfo {
     file: FileMetadata,
     /// Pourquoi la lecture du fichier a échoué, le cas échéant.
     file_error: Option<&'static str>,
+    /// Le fichier est à la racine de son emplacement, et ce dossier racine.
+    at_root: bool,
+    root_path: String,
 }
 
 #[tauri::command]
@@ -96,7 +99,17 @@ pub async fn get_media(app: AppHandle, id: i64) -> Answer<MediaInfo> {
             omnivia_media::read(&detail.path)
         };
         let file_error = read.as_ref().err().map(omnivia_media::Error::code);
+        let folder = store.file(id)?.folder;
+        let root = store.root_folder(folder)?;
         Ok(MediaInfo {
+            at_root: folder == root,
+            // Sans barre finale à l’affichage.
+            root_path: store
+                .folder_path(root)?
+                .components()
+                .collect::<std::path::PathBuf>()
+                .to_string_lossy()
+                .into_owned(),
             detail,
             file: read.unwrap_or_default(),
             file_error,

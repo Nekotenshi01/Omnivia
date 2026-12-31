@@ -10,7 +10,7 @@
       { "label": "main", "title": "Omnivia", "width": 1100, "height": 720, "minWidth": 560, "minHeight": 480 }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: thumb: http://thumb.localhost media: http://media.localhost; media-src media: http://media.localhost; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; img-src 'self' data: blob: thumb: http://thumb.localhost media: http://media.localhost; media-src media: http://media.localhost; connect-src ipc: http://ipc.localhost"
     }
   },
   "bundle": { "active": false, "icon": ["icons/icon.png", "icons/icon.ico"] }

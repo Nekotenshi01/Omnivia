@@ -5,10 +5,12 @@ mod commands;
 mod log;
 mod music;
 mod organize;
+mod outbox;
 mod player;
 #[cfg(debug_assertions)]
 mod selftest;
 mod thumbs;
+mod tools;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -28,7 +30,7 @@ pub struct Library {
 
 /// Dossier des données de l’application, hors du dossier d’installation (DSK-01).
 /// `OMNIVIA_DATA_DIR` le redirige, pour les essais.
-fn data_dir(app: &tauri::App) -> tauri::Result<PathBuf> {
+pub(crate) fn data_dir<M: Manager<tauri::Wry>>(app: &M) -> tauri::Result<PathBuf> {
     match std::env::var_os("OMNIVIA_DATA_DIR") {
         Some(dir) => Ok(dir.into()),
         None => app.path().app_local_data_dir(),
@@ -103,6 +105,9 @@ fn run() -> tauri::Result<()> {
             let library = library(app);
             app.manage(thumbs::Servers::start(library.database.clone()));
             app.manage(library);
+            app.manage(tools::Workbench::default());
+            app.manage(outbox::Shared::default());
+            app.manage(outbox::Printing::default());
             let handle = player::start(app.handle());
             app.manage(handle);
             #[cfg(debug_assertions)]
@@ -120,6 +125,7 @@ fn run() -> tauri::Result<()> {
             commands::remove_exclusion,
             commands::get_index,
             commands::start_analysis,
+            commands::set_database_aside,
             commands::cancel_analysis,
             commands::get_album,
             commands::get_problems,
@@ -138,6 +144,22 @@ fn run() -> tauri::Result<()> {
             organize::set_position,
             organize::open_external,
             organize::set_fullscreen,
+            tools::edit_open,
+            tools::edit_preview,
+            tools::edit_save,
+            tools::get_folders,
+            tools::move_files,
+            tools::remove_from_album,
+            tools::trash_files,
+            tools::pick_files,
+            tools::import_files,
+            outbox::share_info,
+            outbox::share_files,
+            outbox::get_printers,
+            outbox::get_papers,
+            outbox::printer_settings,
+            outbox::print_layout,
+            outbox::print_image,
             music::get_songs,
             music::play_songs,
             music::play_playlist,

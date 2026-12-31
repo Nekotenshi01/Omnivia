@@ -16,6 +16,14 @@ pub fn init(dir: &Path) {
         let _ = fs::rename(&file, dir.join("omnivia.old.log"));
     }
     let _ = FILE.set(file);
+    let report = std::panic::take_hook();
+    // Seul l’endroit du code est noté : le message pourrait contenir un chemin.
+    std::panic::set_hook(Box::new(move |info| {
+        if let Some(at) = info.location() {
+            write(&format!("panne interne : {}:{}", at.file(), at.line()));
+        }
+        report(info);
+    }));
 }
 
 /// Un journal impossible à écrire ne doit pas arrêter l’application.

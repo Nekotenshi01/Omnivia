@@ -108,6 +108,15 @@ pub enum Decision {
     Ignored,
 }
 
+/// Un album dans la liste de choix d’un déplacement.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Folder {
+    pub id: i64,
+    /// Profondeur sous l’emplacement.
+    pub depth: i64,
+    pub name: String,
+}
+
 /// Un fichier tel que les opérations en ont besoin.
 #[derive(Debug, Clone)]
 pub struct FileRecord {
@@ -594,6 +603,84 @@ impl Store {
             ],
         )?;
         Ok(())
+    }
+
+    /// Tous les albums visibles, parents avant enfants, dans l’ordre des noms.
+    pub fn folders(&self) -> Result<Vec<Folder>> {
+        let mut statement = self.0.prepare(
+            "SELECT d.id, d.parent_id, CASE WHEN d.parent_id IS NULL THEN r.display ELSE d.name END
+             FROM folders d JOIN roots r ON r.id = d.root_id
+             WHERE r.enabled = 1 AND d.state = 'present'",
+        )?;
+        let mut all = statement
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, Option<i64>>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        all.sort_by_key(|(_, _, name)| omnivia_core::text::sort_key(name));
+        let mut ordered = Vec::with_capacity(all.len());
+        let mut pending: Vec<(i64, i64, String)> = Vec::new();
+        for (id, _, name) in all.iter().rev().filter(|f| f.1.is_none()) {
+            pending.push((*id, 0, name.clone()));
+        }
+        while let Some((id, depth, name)) = pending.pop() {
+            for (child, _, name) in all.iter().rev().filter(|f| f.1 == Some(id)) {
+                pending.push((*child, depth + 1, name.clone()));
+            }
+            ordered.push(Folder { id, depth, name });
+        }
+        Ok(ordered)
+    }
+
+    /// Chemin d’un album visible.
+    pub fn folder_path(&self, folder: i64) -> Result<PathBuf> {
+        self.0
+            .query_row(
+                "SELECT r.path, d.rel_path FROM folders d JOIN roots r ON r.id = d.root_id
+                 WHERE d.id = ?1 AND r.enabled = 1",
+                [folder],
+                |r| {
+                    Ok(path_of(
+                        &r.get::<_, Vec<u8>>(0)?,
+                        &r.get::<_, Vec<u8>>(1)?,
+                        &[],
+                    ))
+                },
+            )
+            .optional()?
+            .ok_or(Error::NotFound)
+    }
+
+    /// Dossier racine de l’emplacement qui contient cet album.
+    pub fn root_folder(&self, folder: i64) -> Result<i64> {
+        self.0
+            .query_row(
+                "SELECT top.id FROM folders d JOIN folders top
+                 ON top.root_id = d.root_id AND top.parent_id IS NULL WHERE d.id = ?1",
+                [folder],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or(Error::NotFound)
+    }
+
+    /// Le fichier vient d’être déplacé par Omnivia.
+    pub fn moved(&self, id: i64, folder: i64, name: &std::ffi::OsStr) -> Result<()> {
+        // Une ligne périmée portant ce nom à l’arrivée ne décrit plus rien.
+        self.0.execute(
+            "DELETE FROM files WHERE folder_id = ?1 AND name = ?2 AND id <> ?3",
+            params![folder, paths::encode(std::path::Path::new(name)), id],
+        )?;
+        // En une seule requête : l’ancien nom peut être pris dans l’album d’arrivée.
+        self.0.execute(
+            "UPDATE files SET folder_id = ?2, name = ?3 WHERE id = ?1",
+            params![id, folder, paths::encode(std::path::Path::new(name))],
+        )?;
+        self.renamed(id, name)
     }
 
     /// Le fichier vient d’être envoyé à la Corbeille.

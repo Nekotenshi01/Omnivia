@@ -6,7 +6,7 @@ export const ICONS = { image: 'image', video: 'video', audio: 'music' };
 export function picture(context, id, version, iconName, size = 256) {
   const frame = el('span', { class: 'thumb' }, icon(iconName));
   if (id !== null) {
-    const image = el('img', { alt: '', decoding: 'async', src: context.thumb(id, size, version) });
+    const image = el('img', { alt: '', decoding: 'async', loading: 'lazy', src: context.thumb(id, size, version) });
     image.addEventListener('load', () => frame.replaceChildren(image), { once: true });
     image.addEventListener('error', () => image.remove(), { once: true });
     frame.append(image);
@@ -14,9 +14,9 @@ export function picture(context, id, version, iconName, size = 256) {
   return frame;
 }
 
-export const tile = (context, { id, version, iconName, title, lines, onOpen, data }) => el(
+export const tile = (context, { id, version, iconName, title, lines, onOpen, data, selected }) => el(
   'li', {},
-  el('button', { type: 'button', class: 'tile', 'data-name': data ?? title, onclick: onOpen },
+  el('button', { type: 'button', class: 'tile', 'data-name': data ?? title, onclick: onOpen, ...(selected === undefined ? {} : { 'aria-pressed': String(selected) }) },
     picture(context, id, version, iconName),
     el('span', { class: 'tile-title' }, title),
     ...lines.filter(Boolean).map((line) => el('small', {}, line))),

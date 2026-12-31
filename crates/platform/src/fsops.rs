@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use windows::Win32::Foundation::ERROR_NOT_SAME_DEVICE;
 use windows::Win32::Storage::FileSystem::{
     MoveFileExW, ReplaceFileW, MOVEFILE_WRITE_THROUGH, REPLACEFILE_WRITE_THROUGH,
 };
@@ -24,6 +25,12 @@ pub fn replace(target: &Path, new: &Path) -> Result<()> {
         )
     }?;
     Ok(())
+}
+
+/// Le renommage a échoué parce que la destination est sur un autre volume.
+#[must_use]
+pub fn other_disk(error: &windows_core::Error) -> bool {
+    error.code() == ERROR_NOT_SAME_DEVICE.to_hresult()
 }
 
 /// Renomme sans jamais écraser un fichier existant.

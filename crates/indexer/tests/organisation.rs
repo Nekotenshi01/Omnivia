@@ -426,3 +426,116 @@ fn les_couvertures_sont_automatiques_ou_choisies() {
     lab.store().set_cover(year, None).expect("automatique");
     assert_eq!(lab.cover(&[], "2025"), Some(lab.id("a.png")));
 }
+
+#[test]
+fn les_deplacements_n_ecrasent_rien_et_reviennent_a_la_racine() {
+    let lab = Lab::new("deplacement");
+    lab.image("Ete/plage.png", 1);
+    lab.image("Hiver/plage.png", 2);
+    lab.scan();
+    let store = lab.store();
+    let trash = |_: &Path| Err::<(), String>("inutile sur un même disque".into());
+    let at = |path: &Path| {
+        lab.images()
+            .into_iter()
+            .map(|i| i.id)
+            .find(|id| store.file(*id).expect("fiche").path == path)
+            .expect("fichier")
+    };
+    let summer = at(&lab.path("Ete/plage.png"));
+    let winter = store
+        .file(at(&lab.path("Hiver/plage.png")))
+        .expect("fiche")
+        .folder;
+
+    // Conflit : rien ne bouge.
+    let refused = ops::move_to(store, summer, winter, None, &trash).expect_err("conflit");
+    assert_eq!(refused.code(), "name_taken");
+    assert!(lab.path("Ete/plage.png").exists());
+    let kind = ops::move_to(store, summer, winter, Some("plage.jpg"), &trash);
+    assert_eq!(kind.expect_err("extension").code(), "extension_change");
+
+    ops::move_to(store, summer, winter, Some("plage 2.png"), &trash).expect("déplacement");
+    assert!(lab.path("Hiver/plage 2.png").exists() && !lab.path("Ete/plage.png").exists());
+    assert_eq!(
+        store.file(summer).expect("fiche").path,
+        lab.path("Hiver/plage 2.png")
+    );
+
+    ops::move_to_root(store, summer, None, &trash).expect("retrait de l’album");
+    assert!(lab.path("plage 2.png").exists());
+    let again = ops::move_to_root(store, summer, None, &trash).expect_err("déjà à la racine");
+    assert_eq!(again.code(), "already_root");
+    // Une nouvelle analyse ne trouve ni doublon ni disparition.
+    lab.scan();
+    assert_eq!(lab.images().len(), 2);
+}
+
+#[test]
+fn le_changement_de_disque_garde_la_source_en_cas_d_echec() {
+    let lab = Lab::new("copie");
+    lab.write("a/photo.bin", b"contenu a deplacer");
+    fs::create_dir_all(lab.path("b")).expect("dossier");
+    let (from, to) = (lab.path("a/photo.bin"), lab.path("b/photo.bin"));
+    let hash = blake3::hash(b"contenu a deplacer");
+    let empty = || fs::read_dir(lab.path("b")).expect("dossier").count() == 0;
+
+    let refused = |_: &Path| Err::<(), String>("pas de Corbeille".into());
+    assert!(ops::copy_then_trash(&from, &to, hash.as_bytes(), &refused).is_err());
+    assert!(from.exists() && empty());
+    assert!(ops::copy_then_trash(&from, &to, &[0; 32], &refused).is_err());
+    assert!(from.exists() && empty());
+
+    let remove = |path: &Path| fs::remove_file(path).map_err(|e| e.to_string());
+    ops::copy_then_trash(&from, &to, hash.as_bytes(), &remove).expect("copie vérifiée");
+    assert!(!from.exists());
+    assert_eq!(fs::read(&to).expect("lecture"), b"contenu a deplacer");
+}
+
+#[test]
+fn ajout_d_un_fichier_et_suppression_du_seul_exemplaire() {
+    let lab = Lab::new("ajout");
+    lab.image("Album/a.png", 1);
+    let outside = lab.base.join("ailleurs.png");
+    fs::copy(lab.path("Album/a.png"), &outside).expect("copie");
+    lab.scan();
+    let store = lab.store();
+    let id = lab.id("a.png");
+    let root = store
+        .root_folder(store.file(id).expect("fiche").folder)
+        .expect("racine");
+    let names: Vec<_> = store
+        .folders()
+        .expect("albums")
+        .into_iter()
+        .map(|f| (f.depth, f.name))
+        .collect();
+    assert_eq!(names.len(), 2);
+    assert_eq!(names[1], (1, "Album".into()));
+
+    let trash = lab.base.join("corbeille");
+    fs::create_dir_all(&trash).expect("corbeille");
+    let recycle = |path: &Path| {
+        fs::rename(path, trash.join(path.file_name().expect("nom"))).map_err(|e| e.to_string())
+    };
+    ops::import(store, root, &outside, &recycle).expect("ajout");
+    assert!(!outside.exists() && lab.path("ailleurs.png").exists());
+    fs::write(&outside, b"texte").expect("fichier");
+    assert_eq!(
+        ops::import(store, root, &outside, &recycle)
+            .expect_err("conflit")
+            .code(),
+        "name_taken"
+    );
+    let text = lab.base.join("notes.txt");
+    fs::write(&text, b"texte").expect("fichier");
+    assert_eq!(
+        ops::import(store, root, &text, &recycle)
+            .expect_err("format")
+            .code(),
+        "unsupported"
+    );
+
+    ops::trash_file(store, id, &recycle).expect("corbeille");
+    assert!(!lab.path("Album/a.png").exists() && trash.join("a.png").exists());
+}
