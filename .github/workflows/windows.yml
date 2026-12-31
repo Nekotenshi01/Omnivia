@@ -79,6 +79,8 @@ jobs:
         run: cargo build --locked -p omnivia && cargo install tauri-driver --locked
       - name: Essai
         run: |
+          # Ubuntu 24.04 bloque sinon le bac à sable du moteur web (machine jetable).
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           set -o pipefail
           dbus-run-session -- xvfb-run -a node tests/e2e/smoke.mjs target/debug/omnivia | tee essai.log || {
             grep '^ÉCHEC' essai.log | while read -r line; do echo "::error title=Bout en bout::$line"; done; exit 1; }
