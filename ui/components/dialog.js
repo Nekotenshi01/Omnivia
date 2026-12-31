@@ -13,4 +13,12 @@ export const closeDialog = () => { window.DSModal.close(scrim()); };
 
 export const isDialogOpen = () => !scrim().hidden;
 
-export const dialogButton = (label, onclick, kind = '', id) => el('button', { type: 'button', class: `btn ${kind}`.trim(), id: id ?? '', onclick }, label);
+/** Un double clic ne doit pas lancer l’action deux fois. */
+export const once = (action) => async (event) => {
+  const button = event.currentTarget;
+  if (button.disabled) return;
+  button.disabled = true;
+  try { await action(event); } finally { button.disabled = false; }
+};
+
+export const dialogButton = (label, onclick, kind = '', id) => el('button', { type: 'button', class: `btn ${kind}`.trim(), id: id ?? '', onclick: once(onclick) }, label);

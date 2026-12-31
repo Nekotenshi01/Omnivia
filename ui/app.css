@@ -105,6 +105,22 @@ input.num { width: calc(var(--space-24) * 5); }
 .folder { width: 100%; display: flex; gap: var(--space-8); align-items: center; padding: var(--space-8); text-align: left; font: inherit; color: var(--text-primary); background: var(--surface-card-nested); border: 1px solid var(--control-border); border-radius: var(--radius-md); }
 .folder:hover { background: var(--control-bg-hover); }
 .folder[aria-pressed=true] { background: var(--accent-soft); }
-.choice { display: grid; gap: var(--space-4); justify-items: start; padding: var(--space-8); margin-block: var(--space-8); border-radius: var(--radius-md); border: 1px solid var(--control-border); background: var(--surface-card-nested); }
+.choice { display: grid; gap: var(--space-4); justify-items: start; padding: var(--space-8); margin-block: var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--control-border); background: var(--surface-card-nested); }
 #dialog .modal { max-height: 100%; overflow: auto; }
 .tile[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); }
+
+/* ds-adapt: fiche en deux colonnes quand la fenêtre est large ; l’image reste visible. */
+.sheet-columns { display: grid; gap: var(--gap-card); align-items: start; }
+.sheet-columns .preview .thumb, .sheet-columns .preview .thumb img { max-height: 45vh; }
+@media (min-width: 1400px) {
+  .sheet-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .sheet-columns > .preview { position: sticky; top: 0; }
+  .sheet-columns .preview .thumb, .sheet-columns .preview .thumb img { max-height: 60vh; }
+}
+/* L’aperçu reste à l’écran pendant qu’on fait défiler les réglages. */
+@media (min-width: 901px) { .editor > :first-child { position: sticky; top: 0; } }
+/* Très grand écran : des vignettes plus grandes, des formulaires qui ne s’étirent pas. */
+@media (min-width: 1700px) {
+  .tiles:not(.is-list) { grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-24) * 9), 1fr)); }
+  #settings, #view > .card, #view > .stack > .card:only-child:not(:has(.tiles)) { max-width: calc(var(--space-24) * 60); }
+}

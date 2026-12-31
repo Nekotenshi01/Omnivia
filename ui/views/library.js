@@ -29,8 +29,9 @@ const library = (id, iconName, media) => {
       return;
     }
     target.replaceChildren(el('section', { class: 'card' },
-      el('p', { class: 'meta', role: 'status' }, t('library.count', { count: page.total })),
-      selection.bar(context),
+      el('div', { class: 'player-row start' },
+        !selection.active && el('span', { class: 'meta grow', role: 'status' }, t('library.count', { count: page.total })),
+        selection.bar(context)),
       el('ul', { class: media === 'audio' ? 'tiles is-list' : 'tiles', id: 'library' }, ...page.items.map((item, position) => tile(context, {
         id: media === 'audio' ? null : item.id,
         version: item.modified,

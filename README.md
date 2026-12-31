@@ -13,7 +13,6 @@ recherche restent à développer.
 - [Étape 04 : albums, métadonnées, doublons et essais](docs/ETAPE-04.md)
 - [Étape 03 : analyse, limites et essais](docs/ETAPE-03.md)
 - [Étape 02 : fondations](docs/ETAPE-02.md)
-- [Essayer les prototypes](docs/PROTOTYPES.md)
 - [Règles suivies](RULES-CHECKLIST.md)
 
 ## Construire (Windows)
@@ -27,7 +26,7 @@ cargo test --workspace
 cargo build --release -p omnivia
 ```
 
-L’exécutable est produit dans `target/release/omnivia.exe`. Les prototypes : `-p omnivia-proto`.
+L’exécutable est produit dans `target/release/omnivia.exe`.
 
 Essai de bout en bout (sous Linux, avec WebKitWebDriver, `tauri-driver` et Xvfb) :
 

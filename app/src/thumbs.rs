@@ -4,6 +4,7 @@
 //! contenu) et `media://<fichier>-<version>` (affichage et lecture).
 
 use std::fs;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -56,7 +57,7 @@ impl Servers {
             std::thread::spawn(move || purge(&database));
         }
         Self {
-            thumbnails: Server::start(database.clone(), Kind::Thumbnail, 3),
+            thumbnails: Server::start(database.clone(), Kind::Thumbnail, thumbnail_workers()),
             media: Server::start(database, Kind::Media, 2),
         }
     }
@@ -68,6 +69,14 @@ impl Servers {
     pub fn media(&self, request: Request<Vec<u8>>, responder: UriSchemeResponder) {
         self.media.request(request, responder);
     }
+}
+
+/// Un fil par cœur, un laissé à l’interface ; borné, car chaque grande photo
+/// décodée occupe des dizaines de Mo.
+fn thumbnail_workers() -> usize {
+    std::thread::available_parallelism()
+        .map_or(3, |n| n.get().saturating_sub(1))
+        .clamp(3, 6)
 }
 
 /// Efface les miniatures des contenus disparus ou modifiés (ce n’est qu’un cache).
@@ -107,13 +116,17 @@ fn worker(receiver: &Mutex<Receiver<Job>>, database: Option<&Path>, kind: Kind) 
         let Some((request, responder)) = next else {
             return;
         };
-        let response = store
-            .as_ref()
-            .zip(database.and_then(Path::parent))
-            .and_then(|(store, data)| match kind {
-                Kind::Thumbnail => thumbnail(store, data, &request),
-                Kind::Media => media(store, data, &request),
-            });
+        let response = catch_unwind(AssertUnwindSafe(|| {
+            store
+                .as_ref()
+                .zip(database.and_then(Path::parent))
+                .and_then(|(store, data)| match kind {
+                    Kind::Thumbnail => thumbnail(store, data, &request),
+                    Kind::Media => media(store, data, &request),
+                })
+        }))
+        .ok()
+        .flatten();
         let response = response.unwrap_or_else(|| {
             let mut missing = Response::new(Vec::new());
             *missing.status_mut() = StatusCode::NOT_FOUND;

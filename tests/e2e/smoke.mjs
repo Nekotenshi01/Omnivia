@@ -63,6 +63,11 @@ async function until(script, label) {
 async function open() {
   ({ sessionId: session } = await call('POST', '/session', { capabilities: { alwaysMatch: { 'tauri:options': { application: app } } } }));
   await until('return document.body?.dataset.ready === "true"', 'chargement');
+  // Taille de fenêtre au choix, pour revoir l’agencement : OMNIVIA_E2E_SIZE=1920x1080.
+  if (process.env.OMNIVIA_E2E_SIZE) {
+    const [width, height] = process.env.OMNIVIA_E2E_SIZE.split('x').map(Number);
+    await call('POST', `/session/${session}/window/rect`, { x: 0, y: 0, width, height });
+  }
   await js('window.errors = []; addEventListener("error", e => errors.push(e.message)); document.addEventListener("securitypolicyviolation", e => errors.push("CSP " + e.violatedDirective));');
 }
 const close = () => call('DELETE', `/session/${session}`);
@@ -619,6 +624,18 @@ try {
   check('base endommagée signalée', (await text('#banner')).includes('endommagée'), await text('#banner'));
   check('base endommagée conservée', existsSync(join(root, 'data', 'omnivia.sqlite')));
   await shot('erreur-base');
+  // Repartir d’une base neuve : l’ancienne est gardée, l’application se ferme.
+  await click('#fresh-database');
+  await appears('#confirm-ok', 'confirmation de la mise de côté');
+  await shot('base-de-cote');
+  await click('#confirm-ok').catch(() => {});
+  await sleep(2000);
+  const kept = readdirSync(join(root, 'data')).filter((name) => name.startsWith('omnivia.endommagee-'));
+  check('base endommagée renommée et conservée', kept.length === 1 && readFileSync(join(root, 'data', kept[0]), 'utf8') === 'x'.repeat(4096), readdirSync(join(root, 'data')));
+  await close().catch(() => {});
+  await sleep(1000);
+  await open();
+  check('base neuve au démarrage suivant', (await text('#view')).includes('3 actif(s) sur 3'), await text('#view'));
   await close();
 } catch (error) {
   check('déroulement', false, error.message);

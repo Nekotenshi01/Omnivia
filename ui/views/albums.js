@@ -70,9 +70,10 @@ async function load(context) {
 }
 
 function content(context, { trail, folders, files, total_files: total, custom_cover: custom }) {
-  const crumbs = el('div', { class: 'actions', id: 'trail' },
+  const crumbs = el('div', { class: 'player-row start', id: 'trail' },
     el('button', { type: 'button', class: 'btn', onclick: () => open(context, null) }, t('albums.root')),
     ...trail.map(([id, name]) => el('button', { type: 'button', class: 'btn', onclick: () => open(context, id) }, name)),
+    el('span', { class: 'grow' }),
     el('button', { type: 'button', class: 'btn primary', id: 'slideshow-open', onclick: () => context.openSlideshow(folder, trail.at(-1)[1]) }, t('slideshow.open')),
     custom && el('button', {
       type: 'button',
@@ -111,7 +112,7 @@ function content(context, { trail, folders, files, total_files: total, custom_co
   if (trail.length) crumbs.append(el('button', { type: 'button', class: 'btn', id: 'add-files', onclick: () => add(context) }, t('files.add')));
   return [
     trail.length ? crumbs : null,
-    el('section', { class: 'card' }, files.length ? selection.bar(context) : null, el('ul', { class: 'tiles', id: 'album' }, ...items),
+    el('section', { class: 'card' }, files.length ? el('div', { class: 'player-row start' }, !selection.active && el('span', { class: 'meta grow' }, t('albums.count', { count: total })), selection.bar(context)) : null, el('ul', { class: 'tiles', id: 'album' }, ...items),
       files.length < total && el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn', onclick: () => { pages += 1; load(context); } }, t('albums.more', { shown: files.length, total })))),
   ].filter(Boolean);
 }

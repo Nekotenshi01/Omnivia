@@ -141,13 +141,12 @@ function content(context, { detail, file, file_error: fileError, at_root: atRoot
       try { await context.invoke('get_media', { id: detail.id }); await reload(); } catch (code) { context.closeMedia(); }
     }), 'danger'));
 
-  return [
-    back(context),
+  const [preview, ...cards] = [
     el('section', { class: 'card preview' },
       el('h2', {}, detail.name),
       el('p', { class: 'meta' }, facts),
-      picture(context, detail.media === 'audio' ? null : detail.id, detail.modified, ICONS[detail.media], 1024),
       toolbar,
+      picture(context, detail.media === 'audio' ? null : detail.id, detail.modified, ICONS[detail.media], 1024),
       detail.media === 'audio' && el('div', { class: 'actions' }, el('button', {
         type: 'button',
         class: 'btn primary',
@@ -189,6 +188,10 @@ function content(context, { detail, file, file_error: fileError, at_root: atRoot
           el('ul', { class: 'list' }, ...file.tags.filter((tag) => tag.group === group).map((tag) => el('li', {},
             el('span', { class: 'grow' }, tag.name, el('small', {}, tag.value))))))))
         : el('p', { class: 'meta' }, t('media.noMetadata'))),
+  ];
+  return [
+    back(context),
+    el('div', { class: 'sheet-columns' }, preview, el('div', { class: 'stack' }, ...cards)),
   ];
 }
 

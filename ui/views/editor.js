@@ -1,4 +1,5 @@
 // Retouche : l’aperçu est calculé par le programme, l’original reste intact.
+import { once } from '../components/dialog.js';
 import { el } from '../components/dom.js';
 import { control } from '../components/player.js';
 import { t } from '../i18n.js';
@@ -211,7 +212,7 @@ function build(context, host, info) {
           el('p', { class: 'meta' }, t('editor.proportions')),
           el('label', { class: 'field' }, el('span', {}, t('editor.format')), format),
           el('label', { class: 'field' }, el('span', {}, t('editor.copyName')), name),
-          el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn primary', id: 'edit-save', onclick: save }, t('editor.save'))),
+          el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn primary', id: 'edit-save', onclick: once(save) }, t('editor.save'))),
           el('p', { class: 'meta' }, t('editor.safe'))))));
   sizes();
   preview();

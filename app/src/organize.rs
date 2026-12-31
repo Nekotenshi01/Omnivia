@@ -103,7 +103,13 @@ pub async fn get_media(app: AppHandle, id: i64) -> Answer<MediaInfo> {
         let root = store.root_folder(folder)?;
         Ok(MediaInfo {
             at_root: folder == root,
-            root_path: store.folder_path(root)?.to_string_lossy().into_owned(),
+            // Sans barre finale à l’affichage.
+            root_path: store
+                .folder_path(root)?
+                .components()
+                .collect::<std::path::PathBuf>()
+                .to_string_lossy()
+                .into_owned(),
             detail,
             file: read.unwrap_or_default(),
             file_error,

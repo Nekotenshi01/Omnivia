@@ -143,6 +143,30 @@ pub async fn get_index(library: State<'_, Library>) -> Answer<Index> {
     })
 }
 
+/// Base endommagée : elle est renommée, jamais effacée, puis l’application se
+/// ferme. Une base neuve sera créée au prochain démarrage.
+#[tauri::command]
+pub async fn set_database_aside(app: tauri::AppHandle, library: State<'_, Library>) -> Answer<()> {
+    let broken = matches!(library.store.lock().as_deref(), Ok(Err("corrupted")));
+    if !broken {
+        return Err("invalid");
+    }
+    let dir = crate::data_dir(&app).map_err(|_| "database")?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    for suffix in ["", "-wal", "-shm"] {
+        let file = dir.join(format!("omnivia.sqlite{suffix}"));
+        if file.exists() {
+            let aside = dir.join(format!("omnivia.endommagee-{stamp}.sqlite{suffix}"));
+            std::fs::rename(&file, aside).map_err(|_| "file_io")?;
+        }
+    }
+    crate::log::write("base endommagée mise de côté");
+    app.exit(0);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn start_analysis(library: State<'_, Library>) -> Answer<()> {
     library.indexer.as_ref().ok_or("database")?.rescan();

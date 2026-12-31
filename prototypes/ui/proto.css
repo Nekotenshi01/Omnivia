@@ -1,9 +1,0 @@
-/* ds-adapt: page d’essai en une colonne, sans menu latéral. */
-body { background: var(--surface-window); overflow: auto; }
-.proto { display: grid; gap: var(--gap-columns); padding: var(--pad-main); }
-.proto .card { display: grid; gap: var(--gap-card); }
-.proto .row { display: flex; flex-wrap: wrap; gap: var(--space-8); }
-.proto p { overflow-wrap: anywhere; }
-/* ds-adapt: aperçu média à la largeur de la carte. */
-#preview img, #preview video { max-width: 100%; max-height: 40vh; border-radius: var(--radius-md); }
-[hidden] { display: none !important; }

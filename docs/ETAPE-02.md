@@ -14,7 +14,7 @@
 
 ## Écarts par rapport à l’étape 01
 - **Découpage** : l’étape 02 devient « fondations et interface ». Les prototypes, déjà écrits,
-  sont conservés dans `prototypes/`.
+  ont été retirés à l’étape 09 (ils restent dans l’historique Git).
 - **Favoris** : entrée demandée à l’étape 02. Un favori marque un fichier ; ce n’est pas un
   album (cela précise la question Q6).
 - **Aperçu visuel** : le design system prévoit un aperçu validé avant application. La consigne

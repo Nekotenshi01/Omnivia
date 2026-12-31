@@ -45,7 +45,7 @@ export function createSelection(redraw) {
         action('select-share', t('files.share'), () => shareDialog(context, ids())),
         action('select-delete', t('files.delete'), () => deleteDialog(context, ids(), { name: [...chosen.values()][0] }, done), 'danger'),
       ];
-      const bar = el('div', { class: 'player-row start', id: 'selection' }, count, ...buttons, action('select-cancel', t('action.cancel'), stop, 'ghost'));
+      const bar = el('div', { class: 'player-row start grow', id: 'selection' }, count, ...buttons, action('select-cancel', t('action.cancel'), stop, 'ghost'));
       refresh();
       return bar;
     },

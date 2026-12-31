@@ -18,9 +18,7 @@ use windows::Win32::Storage::Xps::{
     AbortDoc, DeviceCapabilitiesW, EndDoc, EndPage, StartDocW, StartPage, DC_PAPERNAMES, DC_PAPERS,
     DC_PAPERSIZE, DOCINFOW, PRINTER_DEVICE_CAPABILITIES,
 };
-use windows::Win32::UI::Shell::ShellExecuteW;
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-use windows_core::{w, PCWSTR, PWSTR};
+use windows_core::{PCWSTR, PWSTR};
 
 use crate::{wide, Error, Result};
 
@@ -423,36 +421,6 @@ pub fn print(job: &Job<'_>, page: &Page<'_>) -> Result<()> {
         if EndDoc(device.0) <= 0 {
             return Err(Error::Windows(windows_core::Error::from_win32()));
         }
-    }
-    Ok(())
-}
-
-const IMAGE_EXTENSIONS: [&str; 7] = ["jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff"];
-
-/// Assistant d’impression de Windows (prototype de l’étape 02). Limité aux
-/// images : le verbe « print » d’un autre type lancerait un programme non maîtrisé.
-pub fn print_image(path: &Path) -> Result<()> {
-    let is_image = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| IMAGE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()));
-    if !path.is_file() || !is_image {
-        return Err(Error::NotFound);
-    }
-    let name = wide(path);
-    // SAFETY : chaînes terminées par zéro, vivantes pendant l’appel.
-    let code = unsafe {
-        ShellExecuteW(
-            None,
-            w!("print"),
-            PCWSTR(name.as_ptr()),
-            None,
-            None,
-            SW_SHOWNORMAL,
-        )
-    };
-    if code.0 as isize <= 32 {
-        return Err(Error::Windows(windows_core::Error::from_win32()));
     }
     Ok(())
 }

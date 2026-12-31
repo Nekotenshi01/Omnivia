@@ -30,7 +30,7 @@ pub struct Library {
 
 /// Dossier des données de l’application, hors du dossier d’installation (DSK-01).
 /// `OMNIVIA_DATA_DIR` le redirige, pour les essais.
-fn data_dir(app: &tauri::App) -> tauri::Result<PathBuf> {
+pub(crate) fn data_dir<M: Manager<tauri::Wry>>(app: &M) -> tauri::Result<PathBuf> {
     match std::env::var_os("OMNIVIA_DATA_DIR") {
         Some(dir) => Ok(dir.into()),
         None => app.path().app_local_data_dir(),
@@ -125,6 +125,7 @@ fn run() -> tauri::Result<()> {
             commands::remove_exclusion,
             commands::get_index,
             commands::start_analysis,
+            commands::set_database_aside,
             commands::cancel_analysis,
             commands::get_album,
             commands::get_problems,

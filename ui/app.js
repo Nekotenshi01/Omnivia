@@ -313,6 +313,22 @@ async function refreshIndex() {
   timer = setTimeout(refreshIndex, busy ? 500 : 1500);
 }
 
+// --- Récupération --------------------------------------------------------------
+
+function offerFreshDatabase() {
+  $('banner').append(el('div', { class: 'actions' }, el('button', {
+    type: 'button',
+    class: 'btn',
+    id: 'fresh-database',
+    onclick: () => actions.confirm({
+      title: t('recovery.title'),
+      text: t('recovery.text'),
+      ok: t('recovery.confirm'),
+      run: () => invoke('set_database_aside').catch((code) => showError(String(code))),
+    }),
+  }, t('recovery.action'))));
+}
+
 // --- Démarrage ----------------------------------------------------------------
 
 const controls = buildSettings($('settings'), actions);
@@ -331,6 +347,7 @@ async function load() {
     state = null;
     $('view').replaceChildren();
     showError(String(code), load);
+    if (String(code) === 'corrupted') offerFreshDatabase();
     render();
   }
 }

@@ -1,5 +1,4 @@
 //! Seul module qui appelle les API Windows (ARC-07).
-//! Les prototypes de l’étape 02 valident les points les plus risqués.
 
 #![cfg(windows)]
 

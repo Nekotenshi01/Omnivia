@@ -16,7 +16,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      # Dépôt en SHA-256 : actions/checkout ne sait pas le récupérer.
+      - name: Récupération du code
+        shell: bash
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
       - name: Outils Rust
         run: rustup component add rustfmt clippy
       - name: Format
@@ -26,7 +29,7 @@ jobs:
       - name: Tests sur Windows
         run: cargo test --workspace --locked -- --nocapture
       - name: Construction
-        run: cargo build --release --locked -p omnivia -p omnivia-proto
+        run: cargo build --release --locked -p omnivia
       - name: Démarrage de l'application
         shell: pwsh
         run: |
@@ -38,22 +41,11 @@ jobs:
           $db = Test-Path (Join-Path $env:OMNIVIA_DATA_DIR "omnivia.sqlite")
           Write-Output "::notice title=Démarrage::actif=$alive base=$db"
           if (-not ($alive -and $db)) { Write-Output "::error title=Démarrage::échec"; exit 1 }
-      - name: Auto-test des prototypes
-        shell: pwsh
-        run: |
-          $report = Join-Path $env:RUNNER_TEMP "selftest.json"
-          $p = Start-Process target/release/omnivia-proto.exe -ArgumentList "--selftest", $report -PassThru
-          if (-not $p.WaitForExit(90000)) { $p.Kill(); Write-Output "::error title=Auto-test::délai dépassé"; exit 1 }
-          if (-not (Test-Path $report)) { Write-Output "::error title=Auto-test::aucun rapport"; exit 1 }
-          $json = Get-Content $report -Raw
-          Write-Output "::notice title=Auto-test::$json"
-          if (-not ($json | ConvertFrom-Json).window_closed) { Write-Output "::error title=Auto-test::fenêtre non fermée"; exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: omnivia-windows
           path: |
             target/release/omnivia.exe
-            target/release/omnivia-proto.exe
           if-no-files-found: error
       - name: Vulnérabilités des dépendances
         shell: pwsh
@@ -67,7 +59,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      # Dépôt en SHA-256 : actions/checkout ne sait pas le récupérer.
+      - name: Récupération du code
+        shell: bash
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
       - name: Bibliothèques système
         run: |
           sudo apt-get update
