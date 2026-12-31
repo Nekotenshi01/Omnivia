@@ -24,11 +24,11 @@ export async function moveDialog(context, ids, name, done) {
   const confirm = button(t('files.move'), () => run(), 'primary', 'move-confirm');
   confirm.disabled = true;
   const list = el('ul', { class: 'folders', id: 'folders' }, ...folders.map((folder) => {
-    const choice = el('button', { type: 'button', class: 'folder', 'data-name': folder.name, 'aria-pressed': 'false' }, icon('folder'), el('span', {}, folder.name));
-    choice.style.paddingInlineStart = `calc(var(--space-8) + var(--space-24) * ${folder.depth})`;
+    const choice = el('button', { type: 'button', class: 'pick', 'data-name': folder.name, 'aria-pressed': 'false' }, icon('folder'), el('span', {}, folder.name));
+    choice.style.paddingInlineStart = `calc(var(--space-10) + var(--space-24) * ${folder.depth})`;
     choice.addEventListener('click', () => {
       target = folder;
-      list.querySelectorAll('.folder').forEach((other) => other.setAttribute('aria-pressed', String(other === choice)));
+      list.querySelectorAll('.pick').forEach((other) => other.setAttribute('aria-pressed', String(other === choice)));
       confirm.disabled = false;
       renaming = false;
       conflict.replaceChildren();
@@ -75,7 +75,7 @@ export function deleteDialog(context, ids, { name, rootPath, atRoot }, done) {
     await done(result);
     report(context, result, doneKey);
   };
-  const choice = (title, text, action) => el('div', { class: 'choice' }, el('b', {}, title), el('p', { class: 'meta' }, text), action);
+  const choice = (title, text, action) => el('div', { class: 'group' }, el('b', {}, title), el('p', { class: 'meta' }, text), action);
   const remove = button(t('files.removeFromAlbum'), () => run('remove_from_album', 'files.moved'), '', 'remove-from-album');
   remove.disabled = !!atRoot;
   openDialog(ids.length === 1 ? t('files.deleteOne', { name }) : t('files.deleteMany', { count: ids.length }),
@@ -106,7 +106,7 @@ export async function shareDialog(context, ids) {
       status.replaceChildren(banner('success', t(`share.handed.${target}`)));
     }, kind, `share-${target}`);
     open.disabled = missing;
-    return el('div', { class: 'choice' }, el('b', {}, t(title)), el('p', { class: 'meta' }, t(missing ? 'error.no_localsend' : help)), open);
+    return el('div', { class: 'group' }, el('b', {}, t(title)), el('p', { class: 'meta' }, t(missing ? 'error.no_localsend' : help)), open);
   });
   openDialog(t('share.title', { count: info.names.length }),
     el('p', { class: 'meta' }, `${info.names.slice(0, 5).join(', ')}${info.names.length > 5 ? '…' : ''} · ${size(info.size)}`),

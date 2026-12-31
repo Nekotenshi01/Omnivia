@@ -1,20 +1,43 @@
-// Sélection de plusieurs fichiers dans une grille.
-import { el } from './dom.js';
+// Sélection de plusieurs fichiers dans une grille ; ses gestes sont dans la Capsule.
+import { command } from './capsule.js';
+import { el, icon } from './dom.js';
 import { deleteDialog, moveDialog, shareDialog } from './files.js';
 import { t } from '../i18n.js';
 
 export function createSelection(redraw) {
   let active = false;
   const chosen = new Map();
-  let count = null;
-  let buttons = [];
+  let latest = null;
 
-  const refresh = () => {
-    if (!count) return;
-    count.textContent = t('files.selected', { count: chosen.size });
-    buttons.forEach((b) => { b.disabled = !chosen.size; });
+  const stop = () => {
+    active = false;
+    chosen.clear();
+    latest.onKey(null);
+    redraw();
   };
-  const stop = () => { active = false; chosen.clear(); redraw(); };
+
+  function showCapsule() {
+    const context = latest;
+    const ids = () => [...chosen.keys()];
+    const first = () => [...chosen.values()][0];
+    const disabled = !chosen.size;
+    context.capsule('selection', {
+      context: [
+        command('select-cancel', 'x', t('action.cancel')),
+        el('div', { id: 'selection', role: 'status' }, el('span', { class: 'capsule-title' }, t('files.selected', { count: chosen.size }))),
+      ],
+      main: [command('select-share', 'share', t('files.share'), { round: true, disabled })],
+      tools: [
+        command('select-move', 'folder', t('files.move'), { disabled }),
+        command('select-delete', 'trash', t('files.delete'), { disabled }),
+      ],
+    }, {
+      'select-cancel': stop,
+      'select-share': () => shareDialog(context, ids()),
+      'select-move': () => moveDialog(context, ids(), first(), stop),
+      'select-delete': () => deleteDialog(context, ids(), { name: first() }, stop),
+    });
+  }
 
   return {
     get active() { return active; },
@@ -28,28 +51,21 @@ export function createSelection(redraw) {
         onOpen: (event) => {
           if (chosen.has(file.id)) chosen.delete(file.id); else chosen.set(file.id, file.name);
           event.currentTarget.setAttribute('aria-pressed', String(chosen.has(file.id)));
-          refresh();
+          showCapsule();
         },
       };
     },
-    /** Bouton « Sélectionner », ou la barre d’actions pendant la sélection. */
-    bar(context) {
-      if (!active) {
-        count = null;
-        return el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn', id: 'select', onclick: () => { active = true; redraw(); } }, t('files.select')));
+    /** Accorde la Capsule à l’état, et rend le bouton « Sélectionner » pour l’en-tête. */
+    sync(context, available = true) {
+      latest = context;
+      if (active && available) {
+        showCapsule();
+        context.onKey((key) => { if (key !== 'Escape') return false; stop(); return true; });
+        return null;
       }
-      const ids = () => [...chosen.keys()];
-      const done = () => stop();
-      const action = (id, label, run, kind = '') => el('button', { type: 'button', class: `btn ${kind}`.trim(), id, onclick: run }, label);
-      count = el('span', { class: 'meta grow', role: 'status' });
-      buttons = [
-        action('select-move', t('files.move'), () => moveDialog(context, ids(), [...chosen.values()][0], done)),
-        action('select-share', t('files.share'), () => shareDialog(context, ids())),
-        action('select-delete', t('files.delete'), () => deleteDialog(context, ids(), { name: [...chosen.values()][0] }, done), 'danger'),
-      ];
-      const bar = el('div', { class: 'player-row start grow', id: 'selection' }, count, ...buttons, action('select-cancel', t('action.cancel'), stop, 'ghost'));
-      refresh();
-      return bar;
+      active = false;
+      context.releaseCapsule();
+      return available && el('button', { type: 'button', class: 'btn', id: 'select', onclick: () => { active = true; redraw(); } }, icon('check'), t('files.select'));
     },
   };
 }

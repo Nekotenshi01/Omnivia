@@ -127,6 +127,8 @@ Name: "{userprograms}\{#Name}"; Filename: "{app}\omnivia.exe"; Comment: "{cm:Com
 Name: "{userdesktop}\{#Name}"; Filename: "{app}\omnivia.exe"; Comment: "{cm:Comment}"; Tasks: desktop
 
 [InstallDelete]
+; La police de la version 1 n’est plus fournie.
+Type: files; Name: "{app}\licences\Inter-OFL.txt"
 ; Une case décochée lors d’une réinstallation retire le raccourci que
 ; l’installation précédente avait créé, jamais celui de l’utilisateur.
 Type: files; Name: "{userprograms}\{#Name}.lnk"; Tasks: not startmenu; Check: HadTask('startmenu')

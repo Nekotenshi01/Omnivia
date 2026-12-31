@@ -1,6 +1,7 @@
 // Visionneuse d’images et lecteur vidéo, sur la liste d’où l’on vient.
+import { command } from '../components/capsule.js';
 import { el, icon } from '../components/dom.js';
-import { favoriteButton } from '../components/favorite.js';
+import { favoriteState } from '../components/favorite.js';
 import { mediaDate, size } from '../components/format.js';
 import { clock, control, isFullscreen, keepFullscreen, setFullscreen } from '../components/player.js';
 import { t } from '../i18n.js';
@@ -38,25 +39,25 @@ function imageStage(context, item) {
     stage.addEventListener('pointermove', move);
     stage.addEventListener('pointerup', () => stage.removeEventListener('pointermove', move), { once: true });
   });
-  image.addEventListener('error', () => stage.replaceChildren(el('p', { class: 'meta', id: 'unreadable' }, t('viewer.imageUnreadable'))), { once: true });
+  image.addEventListener('error', () => stage.replaceChildren(el('div', { class: 'empty', id: 'unreadable' }, icon('image'), el('p', {}, t('viewer.imageUnreadable')))), { once: true });
   return {
     stage,
-    controls: [
+    tools: [
       control('zoom-out', 'minus', t('viewer.zoomOut'), () => zoom(0.8)),
       level,
       control('zoom-in', 'plus', t('viewer.zoomIn'), () => zoom(1.25)),
-      control('rotate', 'rotate', t('viewer.rotate'), rotate),
+      control('rotate', 'rotate-right', t('viewer.rotate'), rotate),
     ],
     keys: { '+': () => zoom(1.25), '-': () => zoom(0.8), r: rotate },
   };
 }
 
 /** Lecteur : reprise à la dernière position, format illisible confié à Windows. */
-function videoStage(context, item) {
+function videoStage(context, item, onChange) {
   const video = el('video', { src: context.source(item.id, item.modified), preload: 'metadata', id: 'video' });
   const stage = el('div', { class: 'stage', id: 'stage' }, video);
   const progress = el('input', { type: 'range', id: 'progress', min: '0', max: '1000', value: '0', 'aria-label': t('viewer.progress') });
-  const time = el('span', { class: 'meta grow', id: 'time' }, '0:00');
+  const time = el('span', { class: 'meta', id: 'time' }, '0:00');
   const level = el('input', { type: 'range', class: 'volume', min: '0', max: '1', step: '0.05', value: String(volume), 'aria-label': t('viewer.volume') });
   let saved = 0;
   let failed = false;
@@ -84,30 +85,27 @@ function videoStage(context, item) {
     }
   }, { once: true });
   video.addEventListener('timeupdate', () => { show(); if (Date.now() - saved > SAVE_EVERY_MS) save(); });
-  video.addEventListener('pause', save);
+  video.addEventListener('pause', () => { save(); onChange(); });
+  video.addEventListener('play', onChange);
   video.addEventListener('click', toggle);
   video.addEventListener('error', () => {
     failed = true;
-    stage.replaceChildren(el('div', { class: 'state', id: 'unreadable' },
+    onChange();
+    stage.replaceChildren(el('div', { class: 'empty', id: 'unreadable' },
+      icon('film'),
       el('p', {}, t('viewer.videoUnreadable')),
       el('button', { type: 'button', class: 'btn primary', id: 'open-external', onclick: () => context.actions.call('open_external', { id: item.id }) }, t('viewer.openExternal'))));
   }, { once: true });
   progress.addEventListener('input', () => { if (video.duration) video.currentTime = (Number(progress.value) / 1000) * video.duration; });
   level.addEventListener('input', () => { volume = Number(level.value); video.volume = volume; });
-  const skip = (id, seconds) => el('button', { type: 'button', class: 'btn', id, onclick: () => jump(seconds) }, `${seconds > 0 ? '+' : '−'}${Math.abs(seconds)} s`);
+  const skip = (id, seconds) => el('button', { type: 'button', class: 'btn ghost', id, 'aria-label': t(seconds > 0 ? 'viewer.forward' : 'viewer.backward', { seconds: Math.abs(seconds) }), onclick: () => jump(seconds) }, `${seconds > 0 ? '+' : '−'}${Math.abs(seconds)} s`);
   return {
     stage,
-    above: [progress],
-    controls: [
-      control('play', 'play', t('viewer.play'), play),
-      control('pause', 'pause', t('viewer.pause'), () => video.pause()),
-      control('stop', 'stop', t('viewer.stop'), stop),
-      skip('back-10', -10),
-      skip('forward-10', 10),
-      time,
-      icon('volume'),
-      level,
-    ],
+    tools: [skip('back-10', -10), control('stop', 'stop', t('viewer.stop'), stop), skip('forward-10', 10)],
+    bar: el('div', { class: 'video-bar' }, time, progress, icon('volume'), level),
+    toggle,
+    get playing() { return !failed && !video.paused; },
+    get failed() { return failed; },
     keys: { ' ': toggle, j: () => jump(-10), l: () => jump(10) },
     // Une vidéo détachée de la page continuerait à jouer.
     leave: () => { save(); video.pause(); video.removeAttribute('src'); video.load(); },
@@ -122,11 +120,11 @@ async function fillInfo(context, item, panel, albumButton, facts, favorite) {
     return;
   }
   const { detail } = info;
-  favorite.show(info.favorite);
+  favorite.set(info.favorite);
   const current = detail.locations.find((l) => l.id === item.id) ?? detail.locations[0];
   const folderPath = current.path.slice(0, Math.max(current.path.lastIndexOf('\\'), current.path.lastIndexOf('/')));
   const name = folderPath.split(/[\\/]/).pop() || folderPath;
-  albumButton.textContent = t('viewer.album', { name });
+  albumButton.lastChild.textContent = t('viewer.album', { name });
   albumButton.disabled = false;
   albumButton.onclick = () => context.openAlbum(detail.folder);
   const lines = [
@@ -142,48 +140,67 @@ export default {
   render: (context) => {
     const { list, index } = context.viewer;
     const item = list[index];
-    const body = item.media === 'video' ? videoStage(context, item) : imageStage(context, item);
+    const film = item.media === 'video';
     const go = (step) => context.showItem((index + step + list.length) % list.length);
-    const albumButton = el('button', { type: 'button', class: 'btn', id: 'open-album', disabled: true }, t('viewer.albumPending'));
-    const facts = el('div', {});
-    const favorite = favoriteButton(context, item.id);
-    context.markOpened(item.id);
-    const panel = el('aside', { class: 'card', id: 'info', hidden: !showInfo },
-      el('h3', {}, t('media.information')), facts,
-      el('button', { type: 'button', class: 'btn', id: 'open-sheet', onclick: () => context.openMedia(item.id, context.viewer.album) }, t('viewer.sheet')));
-    const toggleInfo = () => { showInfo = !showInfo; panel.hidden = !showInfo; };
-    const bar = el('div', { class: 'player-bar' },
-      ...(body.above ?? []),
-      el('div', { class: 'player-row' },
-        control('previous', 'prev', t('viewer.previous'), () => go(-1)),
-        ...body.controls,
-        favorite.node,
-        control('toggle-info', 'info', t('media.information'), toggleInfo),
-        control('fullscreen', 'full', t('viewer.fullscreen'), () => setFullscreen(context.invoke, frame, !isFullscreen())),
-        control('next', 'next', t('viewer.next'), () => go(1))));
-    const frame = el('div', { class: 'player-frame' }, body.stage, bar);
+    const fullscreen = () => setFullscreen(context.invoke, frame, !isFullscreen()).then(showCapsule);
+    const favorite = favoriteState(context, item.id, undefined, () => showCapsule());
+    const body = film ? videoStage(context, item, () => showCapsule()) : imageStage(context, item);
+    const main = film ? body.toggle : context.playFrom;
+
+    // Le geste principal : lire la vidéo, ou lancer le diaporama depuis cette image.
+    function showCapsule() {
+      context.capsule('viewer', {
+        context: [
+          command('back', 'x', t('action.close')),
+          el('div', { id: 'viewer-name' },
+            el('span', { class: 'capsule-title' }, item.name),
+            el('span', { class: 'meta' }, t('viewer.position', { index: index + 1, total: list.length }))),
+        ],
+        main: [
+          command('previous', 'left', t('viewer.previous')),
+          command('play', film && body.playing ? 'pause' : 'play', t(film ? (body.playing ? 'viewer.pause' : 'viewer.play') : 'viewer.slideshow'), { round: true, disabled: film && body.failed }),
+          command('next', 'right', t('viewer.next')),
+        ],
+        tools: [
+          command('favorite', 'star', favorite.label, { pressed: favorite.marked, disabled: !favorite.known }),
+          command('fullscreen', 'full', t('viewer.fullscreen'), { optional: true, pressed: isFullscreen() }),
+        ],
+      }, { back: context.closeViewer, previous: () => go(-1), play: main, next: () => go(1), favorite: favorite.toggle, fullscreen });
+    }
+
+    const albumButton = el('button', { type: 'button', class: 'btn ghost', id: 'open-album', disabled: true }, icon('album'), el('span', {}, t('viewer.albumPending')));
+    const facts = el('div', { class: 'stack' });
+    const sheet = el('button', { type: 'button', class: 'btn', id: 'open-sheet', onclick: () => context.openMedia(item.id, context.viewer.album) }, icon('file'), t('viewer.sheet'));
+    const panel = el('aside', { class: 'card', id: 'info', hidden: !showInfo, 'aria-label': t('media.information') },
+      el('h2', {}, t('media.information')), facts, sheet,
+      !film && el('p', { class: 'meta' }, t('viewer.help')));
+    const info = control('toggle-info', 'info', t('media.information'), () => toggleInfo());
+    info.setAttribute('aria-pressed', String(showInfo));
+    const toggleInfo = () => { showInfo = !showInfo; panel.hidden = !showInfo; info.setAttribute('aria-pressed', String(showInfo)); };
+    const frame = el('div', { class: 'frame', id: 'viewer' },
+      el('div', { class: 'frame-top' },
+        el('div', { class: 'toolbar', role: 'toolbar', 'aria-label': t('viewer.tools') }, ...body.tools, el('hr'), info),
+        albumButton),
+      el('div', { class: 'frame-body' }, body.stage, panel),
+      body.bar);
     context.onLeave(() => body.leave?.());
     keepFullscreen(frame);
+    context.markOpened(item.id);
     context.onKey((key) => {
       const actions = {
         ArrowLeft: () => go(-1),
         ArrowRight: () => go(1),
-        f: () => setFullscreen(context.invoke, frame, !isFullscreen()),
+        f: fullscreen,
         i: toggleInfo,
         s: favorite.toggle,
-        Escape: () => (isFullscreen() ? setFullscreen(context.invoke, frame, false) : context.closeViewer()),
+        Escape: () => (isFullscreen() ? fullscreen() : context.closeViewer()),
         ...body.keys,
       };
       actions[key]?.();
       return key in actions;
     });
+    showCapsule();
     fillInfo(context, item, panel, albumButton, facts, favorite);
-    return [el('section', { class: 'card', id: 'viewer' },
-      el('div', { class: 'player-row' },
-        el('button', { type: 'button', class: 'btn', id: 'back', onclick: context.closeViewer }, t('action.back')),
-        el('b', { class: 'grow', id: 'viewer-name' }, `${item.name} · ${t('viewer.position', { index: index + 1, total: list.length })}`),
-        albumButton),
-      el('div', { class: 'viewer-split' }, frame, panel),
-      item.media === 'video' ? null : el('p', { class: 'meta' }, t('viewer.help')))];
+    return [frame];
   },
 };

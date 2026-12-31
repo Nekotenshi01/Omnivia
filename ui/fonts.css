@@ -1,0 +1,6 @@
+/* Hanken Grotesk (licence OFL-1.1, texte dans OFL-HankenGrotesk.txt), livrée avec le design system : aucun appel à un service tiers. */
+@font-face {
+  font-family: "Hanken Grotesk"; /* ds-ignore : déclaration de la police du design system */
+  font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("hanken-grotesk-var.woff2") format("woff2");
+}

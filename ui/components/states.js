@@ -9,9 +9,9 @@ export const badge = (kind, text) => el(
   text,
 );
 
-export const loading = () => el('div', { class: 'card state', role: 'status', 'aria-busy': 'true' }, icon('clock'), el('p', {}, t('state.loading')));
+export const loading = () => el('div', { class: 'empty', role: 'status', 'aria-busy': 'true' }, icon('clock'), el('p', {}, t('state.loading')));
 
-export const empty = (iconName, message, ...actions) => el('div', { class: 'card state stagger' }, icon(iconName), el('p', {}, message), ...actions);
+export const empty = (iconName, message, ...actions) => el('div', { class: 'empty', 'data-enter': '' }, icon(iconName), el('p', {}, message), ...actions);
 
 export const banner = (kind, message) => el(
   'div',

@@ -1,5 +1,5 @@
 // Musique : les pistes, les playlists et la liste de lecture.
-import { el } from '../components/dom.js';
+import { el, icon } from '../components/dom.js';
 import { cover } from '../components/dock.js';
 import { clock, control } from '../components/player.js';
 import { empty } from '../components/states.js';
@@ -25,27 +25,30 @@ const line = (context, song, index, actions, { current = false, onPlay, name } =
   'li',
   { class: current ? 'song is-current' : 'song', 'data-name': song?.title ?? name, ondblclick: onPlay },
   cover(context, song),
-  el('span', { class: 'who' },
-    el('b', {}, song?.title ?? name),
-    el('small', { class: 'meta' }, song ? [song.artist, song.album].filter(Boolean).join(' · ') : t('playlist.missing'))),
-  el('span', { class: 'grow' }),
-  el('span', { class: 'meta' }, song?.duration_ms ? clock(song.duration_ms / 1000) : ''),
-  ...actions,
+  el('b', {}, song?.title ?? name),
+  el('span', { class: 'meta artist' }, song ? [song.artist, song.album].filter(Boolean).join(' · ') : t('playlist.missing')),
+  el('span', { class: 'meta time' }, song?.duration_ms ? clock(song.duration_ms / 1000) : ''),
+  el('span', { class: 'actions' }, ...actions),
 );
+
+const button = (id, iconName, label, onclick, kind = '') => el('button', { type: 'button', class: `btn ${kind}`.trim(), id, onclick }, icon(iconName), label);
 
 function render(context) {
   const host = el('div', { class: 'stack' });
   const body = el('div', { class: 'stack' });
   let ticket = 0;
   let seen = '';
+  // Le panneau des modes suit le lecteur ; un seul à la fois.
+  let stopModes = null;
 
   const tabs = el('div', { class: 'tabs', role: 'tablist' },
     ...TABS.map((name) => el('button', {
-      type: 'button', class: name === tab ? 'tab is-active' : 'tab', role: 'tab', id: `tab-${name}`, 'aria-selected': String(name === tab),
+      type: 'button', class: name === tab ? 'tab is-active' : 'tab', role: 'tab', id: `tab-${name}`, 'data-view': name, tabIndex: name === tab ? 0 : -1, 'aria-selected': String(name === tab),
       onclick: () => { tab = name; adding = null; renaming = false; context.rerender(); },
     }, t(`music.tab.${name}`))),
     el('i', { class: 'tab-indicator' }));
   host.append(tabs, body);
+  context.header({ actions: [] });
 
   const call = context.actions.call;
   // Une simple lecture n’efface pas le message affiché.
@@ -65,7 +68,7 @@ function render(context) {
     }
     const ids = page.items.map((song) => song.id);
     const current = context.player.state?.track?.id;
-    const choices = (song) => el('li', { class: 'choices' },
+    const choices = (song) => el('li', { class: 'choices', role: 'group', 'aria-label': t('playlist.addTo') },
       el('span', { class: 'meta' }, playlists.length ? t('playlist.addTo') : t('playlist.none')),
       ...playlists.map((list) => el('button', {
         type: 'button', class: 'btn', 'data-playlist': list.name,
@@ -77,11 +80,14 @@ function render(context) {
         },
       }, list.name)),
       el('button', { type: 'button', class: 'btn ghost', onclick: () => { adding = null; songs(); } }, t('action.cancel')));
-    body.replaceChildren(el('section', { class: 'card' },
-      el('p', { class: 'meta', role: 'status' }, t('library.count', { count: page.total })),
-      el('div', { class: 'player-row start' },
-        el('button', { type: 'button', class: 'btn primary', id: 'play-all', onclick: () => play({ shuffle: false }) }, t('music.playAll')),
-        el('button', { type: 'button', class: 'btn', id: 'play-random', onclick: () => play({ shuffle: true }) }, t('music.shuffleAll'))),
+    context.header({
+      subtitle: t('music.count', { count: page.total }),
+      actions: [
+        button('play-all', 'play', t('music.playAll'), () => play({ shuffle: false }), 'primary'),
+        button('play-random', 'shuffle', t('music.shuffleAll'), () => play({ shuffle: true })),
+      ],
+    });
+    body.replaceChildren(
       el('ul', { class: 'songs', id: 'songs' }, ...page.items.flatMap((song, index) => {
         const start = () => play({ ids, start: index });
         const row = line(context, song, index, [
@@ -92,7 +98,7 @@ function render(context) {
         return adding === song.id ? [row, choices(song)] : [row];
       })),
       page.items.length < page.total && el('div', { class: 'actions' },
-        el('button', { type: 'button', class: 'btn', onclick: () => { pages += 1; songs(); } }, t('albums.more', { shown: page.items.length, total: page.total })))));
+        el('button', { type: 'button', class: 'btn', onclick: () => { pages += 1; songs(); } }, t('albums.more', { shown: page.items.length, total: page.total }))) || '');
   }
 
   async function playlists() {
@@ -103,22 +109,23 @@ function render(context) {
     selected = list?.id ?? null;
     const lines = list ? await read('get_playlist', { id: list.id }) : [];
     if (!lines || mine !== ticket) return;
-    const name = el('input', { type: 'text', class: 'input', id: 'playlist-name', maxLength: 100, 'aria-label': t('playlist.newName'), placeholder: t('playlist.newName') });
-    const create = el('form', { class: 'player-row start', onsubmit: async (event) => {
+    const name = el('input', { type: 'text', id: 'playlist-name', maxLength: 100, 'aria-label': t('playlist.newName'), placeholder: t('playlist.newName') });
+    const create = el('form', { class: 'add-row', onsubmit: async (event) => {
       event.preventDefault();
       const id = await call('create_playlist', { name: name.value });
       if (id === undefined) return;
       selected = id;
       renaming = false;
       playlists();
-    } }, name, el('button', { type: 'submit', class: 'btn primary', id: 'create' }, t('playlist.create')));
-    const chooser = el('section', { class: 'card' }, el('h2', {}, t('music.tab.playlists')), create,
-      el('div', { class: 'player-row start', id: 'playlists' }, ...lists.map((l) => el('button', {
-        type: 'button', class: l.id === selected ? 'btn primary' : 'btn', 'data-playlist': l.name, 'aria-pressed': String(l.id === selected),
+    } }, el('label', { class: 'field' }, el('span', {}, t('playlist.new')), name), el('button', { type: 'submit', class: 'btn', id: 'create' }, t('playlist.create')));
+    const chooser = el('section', { class: 'stack' },
+      lists.length > 0 && el('ul', { class: 'playlist-list', id: 'playlists' }, ...lists.map((l) => el('li', {}, el('button', {
+        type: 'button', class: 'pick', 'data-playlist': l.name, 'aria-pressed': String(l.id === selected),
         onclick: () => { selected = l.id; renaming = false; playlists(); },
-      }, l.name))));
+      }, icon('list'), el('span', {}, l.name, el('small', {}, t('music.count', { count: l.count }))))))),
+      create);
     if (!list) {
-      body.replaceChildren(chooser);
+      body.replaceChildren(el('div', { class: 'playlists' }, chooser, empty('list', t('playlist.empty'))));
       return;
     }
     const playFrom = async (item) => {
@@ -128,34 +135,37 @@ function render(context) {
     const change = async (command, args) => {
       if (await call(command, args) !== undefined) playlists();
     };
-    const newName = el('input', { type: 'text', class: 'input grow', id: 'rename-to', maxLength: 100, value: list.name, 'aria-label': t('playlist.newName') });
+    const newName = el('input', { type: 'text', id: 'rename-to', maxLength: 100, value: list.name, 'aria-label': t('playlist.newName') });
     const header = renaming
-      ? el('form', { class: 'player-row start', onsubmit: async (event) => {
+      ? el('form', { class: 'add-row', onsubmit: async (event) => {
         event.preventDefault();
         if (await call('rename_playlist', { id: list.id, name: newName.value }) === undefined) return;
         renaming = false;
         playlists();
-      } }, newName,
+      } }, el('label', { class: 'field' }, el('span', {}, t('playlist.newName')), newName),
       el('button', { type: 'submit', class: 'btn primary', id: 'rename-save' }, t('playlist.save')),
       el('button', { type: 'button', class: 'btn ghost', onclick: () => { renaming = false; playlists(); } }, t('action.cancel')))
-      : el('div', { class: 'player-row start' },
-        el('h3', { class: 'grow', id: 'playlist-title' }, t('playlist.title', { name: list.name, count: list.count })),
-        el('button', { type: 'button', class: 'btn', id: 'play-playlist', disabled: !lines.some((l) => l.song), onclick: () => playFrom(null) }, t('viewer.play')),
-        el('button', { type: 'button', class: 'btn', id: 'rename', onclick: () => { renaming = true; playlists(); } }, t('playlist.rename')),
-        el('button', { type: 'button', class: 'btn danger', id: 'delete', onclick: () => context.actions.confirm({
-          title: t('playlist.deleteTitle'),
-          text: t('playlist.deleteText', { name: list.name }),
-          ok: t('playlist.delete'),
-          run: () => { selected = null; change('delete_playlist', { id: list.id }); },
-        }) }, t('playlist.delete')));
+      : el('div', { class: 'now' },
+        cover(context, lines.find((l) => l.song)?.song ?? null, 512, 'cover-large'),
+        el('div', { class: 'grow' },
+          el('div', { id: 'playlist-title' }, el('h2', {}, list.name), el('p', { class: 'meta' }, t('music.count', { count: list.count }))),
+          el('div', { class: 'actions' },
+            Object.assign(button('play-playlist', 'play', t('viewer.play'), () => playFrom(null), 'primary'), { disabled: !lines.some((l) => l.song) }),
+            button('rename', 'edit', t('playlist.rename'), () => { renaming = true; playlists(); }),
+            button('delete', 'trash', t('playlist.delete'), () => context.actions.confirm({
+              title: t('playlist.deleteTitle'),
+              text: t('playlist.deleteText', { name: list.name }),
+              ok: t('playlist.delete'),
+              run: () => { selected = null; change('delete_playlist', { id: list.id }); },
+            })))));
     const current = context.player.state?.playlist === list.id ? context.player.state?.track?.id : null;
-    body.replaceChildren(chooser, el('section', { class: 'card' }, header,
+    body.replaceChildren(el('div', { class: 'playlists' }, chooser, el('section', { class: 'stack' }, header,
       el('ul', { class: 'songs', id: 'playlist' }, ...lines.map((item, index) => line(context, item.song, index, [
         control(`up-${index}`, 'up', t('playlist.up'), () => change('move_in_playlist', { item: item.id, down: false })),
         control(`down-${index}`, 'lower', t('playlist.down'), () => change('move_in_playlist', { item: item.id, down: true })),
         control(`remove-${index}`, 'x', t('playlist.remove'), () => change('remove_from_playlist', { item: item.id })),
       ], { name: item.name, current: item.song && item.song.id === current, onPlay: () => item.song && playFrom(item.id) }))),
-      el('p', { class: 'meta' }, t('playlist.help'))));
+      el('p', { class: 'meta' }, t('playlist.help')))));
   }
 
   async function now() {
@@ -169,13 +179,15 @@ function render(context) {
     }
     const { track } = state;
     body.replaceChildren(
-      el('section', { class: 'card' }, el('div', { class: 'now' },
+      el('section', { class: 'now' },
         cover(context, track, 1024, 'cover-large'),
-        el('div', {},
-          el('h2', { id: 'now-title' }, track.title),
-          el('p', {}, track.artist),
-          el('p', { class: 'meta' }, [track.album, track.duration_ms && clock(track.duration_ms / 1000)].filter(Boolean).join(' · '))))),
-      el('section', { class: 'card' }, el('h3', {}, t('player.queue')),
+        el('div', { class: 'grow' },
+          el('div', {},
+            el('h2', { id: 'now-title' }, track.title),
+            el('p', {}, track.artist),
+            el('p', { class: 'meta' }, [track.album, track.duration_ms && clock(track.duration_ms / 1000)].filter(Boolean).join(' · '))),
+          context.player.modes((stop) => { stopModes?.(); stopModes = stop; }))),
+      el('section', { class: 'media-group' }, el('h2', {}, t('player.queue')),
         el('ul', { class: 'songs', id: 'queue' }, ...queue.map((song, index) => line(context, song, index, [
           control(`queue-play-${index}`, 'play', t('viewer.play'), () => context.player.command('select', index)),
           control(`queue-remove-${index}`, 'x', t('player.remove'), () => context.player.command('remove', index)),
@@ -187,6 +199,7 @@ function render(context) {
   revision = context.index?.status.revision ?? null;
   redraw = draw;
   // La vue suit la piste et la file, sans se redessiner à chaque seconde.
+  context.onLeave(() => stopModes?.());
   context.onLeave(context.player.watch((state) => {
     const signature = `${state.track?.id}-${state.index}-${state.revision}`;
     if (seen && seen !== signature && !renaming) draw();

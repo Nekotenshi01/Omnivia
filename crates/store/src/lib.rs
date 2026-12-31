@@ -184,12 +184,11 @@ impl Store {
             .optional()?;
         Ok(stored
             .and_then(|json| serde_json::from_str::<Settings>(&json).ok())
-            .unwrap_or_default()
-            .sanitized())
+            .unwrap_or_default())
     }
 
     pub fn save_settings(&self, settings: Settings) -> Result<()> {
-        let json = serde_json::to_string(&settings.sanitized()).map_err(|_| Error::Invalid)?;
+        let json = serde_json::to_string(&settings).map_err(|_| Error::Invalid)?;
         self.0.execute(
             "INSERT INTO settings (key, value) VALUES (?1, ?2)
              ON CONFLICT (key) DO UPDATE SET value = excluded.value",

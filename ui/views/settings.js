@@ -4,7 +4,8 @@ import { el, icon } from '../components/dom.js';
 import { t } from '../i18n.js';
 import { rootStatus, rootText } from './locations.js';
 
-const HUES = [268, 215, 172, 140, 38, 340];
+// La première est l’accent d’Omnivia (app.css) ; le champ de couleur laisse choisir toute autre.
+const ACCENTS = [['#0037ff', 'blue'], ['#0a8f8f', 'teal'], ['#7a5cff', 'violet'], ['#d6336c', 'pink'], ['#e8590c', 'orange'], ['#f2b632', 'amber']];
 
 const segmented = (labelKey, attribute, options) => el('div', { class: 'setting-row' },
   el('b', { i18n: labelKey }),
@@ -34,26 +35,27 @@ export function buildSettings(host, actions) {
   };
 
   host.append(
-    el('section', { class: 'card stagger' },
+    el('section', { class: 'card' },
       el('h2', { i18n: 'settings.appearance' }),
       segmented('settings.theme', 'data-theme-set', [['dark', 'settings.dark'], ['light', 'settings.light']]),
-      segmented('settings.style', 'data-style-set', [['graphite', null, 'Graphite'], ['verre', null, 'Verre']]),
       el('div', { class: 'setting-row' },
         el('b', { i18n: 'settings.accent' }),
-        el('div', { class: 'swatches' }, ...HUES.map((hue) => el('button', { type: 'button', class: 'swatch', 'data-hue': String(hue) })))),
+        el('div', { class: 'accent-choice' },
+          el('div', { class: 'swatches', role: 'group' }, ...ACCENTS.map(([value, name]) => el('button', { type: 'button', class: 'swatch', 'data-accent': value, 'data-color-name': name }))),
+          el('label', { class: 'chip' }, el('i', {}), el('span', { i18n: 'settings.customAccent' }), el('input', { type: 'color', class: 'color-input', 'data-token': '--accent' })))),
       el('div', { class: 'setting-row' }, el('b', { i18n: 'settings.motion' }), motion),
       segmented('settings.language', 'data-lang-set', [['fr', null, 'Français'], ['en', null, 'English']])),
-    el('section', { class: 'card stagger' },
+    el('section', { class: 'card' },
       el('h2', { i18n: 'settings.dates' }),
       el('p', { class: 'meta', i18n: 'settings.datesHelp' }),
       el('div', { class: 'setting-row' }, el('b', { i18n: 'settings.dateFromName' }), dateFromName),
       segmented('settings.datePriority', 'data-priority-set', [['embedded', 'settings.priorityEmbedded'], ['filename', 'settings.priorityFilename']])),
-    el('section', { class: 'card stagger' },
+    el('section', { class: 'card' },
       el('h2', { i18n: 'settings.locations' }),
       el('p', { class: 'meta', i18n: 'settings.locationsHelp' }),
       roots,
-      el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn primary', id: 'add-root', i18n: 'settings.addFolder', onclick: () => actions.run('add_root') }))),
-    el('section', { class: 'card stagger' },
+      el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn', id: 'add-root', i18n: 'settings.addFolder', onclick: () => actions.run('add_root') }))),
+    el('section', { class: 'card' },
       el('h2', { i18n: 'settings.exclusions' }),
       el('p', { class: 'meta', i18n: 'settings.exclusionsHelp' }),
       exclusions,
@@ -72,9 +74,13 @@ export function fillSettings(state, actions) {
   fromName.classList.toggle('is-active', state.settings.dateFromName);
   document.querySelectorAll('[data-priority-set]').forEach((button) => button.classList.toggle('is-active', button.dataset.prioritySet === state.settings.datePriority));
   document.getElementById('motion').setAttribute('aria-label', t('settings.motion'));
-  document.getElementById('motion').setAttribute('aria-checked', String(state.settings.reducedMotion));
-  document.getElementById('motion').classList.toggle('is-active', state.settings.reducedMotion);
-  document.querySelectorAll('.swatch').forEach((swatch) => swatch.setAttribute('aria-label', t(`accent.${swatch.dataset.hue}`)));
+  document.getElementById('motion').setAttribute('aria-checked', String(!state.settings.reducedMotion));
+  document.getElementById('motion').classList.toggle('is-active', !state.settings.reducedMotion);
+  document.querySelectorAll('.swatch').forEach((swatch) => {
+    const name = t(`accent.${swatch.dataset.colorName}`);
+    swatch.setAttribute('aria-label', name);
+    swatch.dataset.tip = name;
+  });
   document.getElementById('about').textContent = t('settings.about', { version: state.version });
 
   document.getElementById('roots').replaceChildren(...state.roots.map((root) => {
@@ -86,7 +92,8 @@ export function fillSettings(state, actions) {
     toggle.classList.toggle('is-active', root.enabled);
     const remove = root.origin === 'custom' && el('button', {
       type: 'button',
-      class: 'btn icon-only',
+      class: 'btn ghost icon-only',
+      'data-tip': t('action.remove'),
       'aria-label': `${t('action.remove')} : ${root.display}`,
       onclick: () => actions.confirmRemoval(root),
     }, icon('trash'));
@@ -97,7 +104,8 @@ export function fillSettings(state, actions) {
     el('span', { class: 'grow' }, exclusion.value, el('small', {}, [t(`kind.${exclusion.kind}`), exclusion.note && t(`note.${exclusion.note}`)].filter(Boolean).join(' · '))),
     el('button', {
       type: 'button',
-      class: 'btn icon-only',
+      class: 'btn ghost icon-only',
+      'data-tip': t('action.remove'),
       'aria-label': `${t('action.remove')} : ${exclusion.value}`,
       onclick: () => actions.run('remove_exclusion', { id: exclusion.id }),
     }, icon('trash'))));

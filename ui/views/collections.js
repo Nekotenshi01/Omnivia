@@ -3,14 +3,14 @@ import { el, icon } from '../components/dom.js';
 import { mediaDate } from '../components/format.js';
 import { createSelection } from '../components/selection.js';
 import { empty } from '../components/states.js';
-import { ICONS, tile } from '../components/tiles.js';
+import { ICONS, segmented, tile } from '../components/tiles.js';
 import { t } from '../i18n.js';
 
 const KINDS = [['all', 'filter.all'], ['image', 'nav.images'], ['video', 'nav.videos'], ['audio', 'nav.music']];
 const TYPING_MS = 200;
 
 /** `fetch` lit une page, `draw` en fait des cartes, `top` donne ce qui précède la liste. */
-function collection(id, iconName, { fetch, draw, top }) {
+function collection(id, iconName, { fetch, draw, top, selectable = true, actions = () => [] }) {
   let kind = 'all';
   let pages = 1;
   let shown = '';
@@ -30,6 +30,8 @@ function collection(id, iconName, { fetch, draw, top }) {
     const signature = JSON.stringify(page);
     if (signature === shown) return;
     shown = signature;
+    const select = selection.sync(context, selectable && page.total > 0);
+    context.header({ ...(page.blank ? {} : { subtitle: t(`${id}.count`, { count: page.total }) }), actions: [...actions({ context, page, restart }), select] });
     target.replaceChildren(...draw({ context, page, kind, selection, grid, more, restart }).filter(Boolean));
   }
 
@@ -41,35 +43,21 @@ function collection(id, iconName, { fetch, draw, top }) {
     return load(context);
   }
 
-  const filter = (context) => {
-    const group = el('div', { class: 'segmented', role: 'group', 'aria-label': t('filter.label') }, ...KINDS.map(([value, key]) => el('button', {
-      type: 'button',
-      class: value === kind ? 'is-active' : '',
-      'aria-pressed': String(value === kind),
-      'data-kind': value,
-      onclick: (event) => {
-        kind = value;
-        group.querySelectorAll('button').forEach((button) => button.classList.toggle('is-active', button === event.currentTarget));
-        // Le design system replace son rectangle glissant.
-        window.dispatchEvent(new Event('resize'));
-        restart(context);
-      },
-    }, t(key))));
-    return group;
-  };
+  const filter = (context) => segmented(KINDS.map(([value, key]) => [value, t(key)]), kind, (value) => { kind = value; restart(context); }, { label: t('filter.label'), name: 'data-kind' });
 
   /** Images et vidéos vont à la visionneuse, qui parcourt `items` ; une musique, à sa fiche. */
   function grid(context, items, all = items) {
     const visual = all.filter((item) => item.media !== 'audio');
-    return el('ul', { class: 'tiles' }, ...items.map((item) => tile(context, {
+    return el('ul', { class: 'media-grid' }, ...items.map((item) => tile(context, {
       id: item.media === 'audio' ? null : item.id,
+      key: item.id,
       version: item.modified,
       iconName: ICONS[item.media],
       title: item.title ?? item.name,
       data: item.name,
       favorite: item.favorite,
       lines: [mediaDate(item.date), item.album],
-      ...selection.tile(item, () => (item.media === 'audio' ? context.openMedia(item.id) : context.openViewer(visual, visual.indexOf(item)))),
+      ...selection.tile(item, (event) => (item.media === 'audio' ? context.openMedia(item.id) : context.openViewer(visual, visual.indexOf(item), null, event))),
     })));
   }
 
@@ -98,11 +86,8 @@ function collection(id, iconName, { fetch, draw, top }) {
 /** Lecture simple : elle n’efface pas le message affiché, sauf en cas d’échec. */
 const read = (context, command, args) => context.invoke(command, args).catch(() => context.actions.call(command, args));
 
-const list = ({ context, page, selection, grid, more }, title, countKey) => el('section', { class: 'card' },
-  el('div', { class: 'player-row start' },
-    title && !selection.active && el('h2', { class: 'grow' }, title),
-    !selection.active && el('span', { class: title ? 'meta' : 'meta grow', role: 'status' }, t(countKey, { count: page.total })),
-    selection.bar(context)),
+const list = ({ context, page, grid, more }, title) => el('section', { class: 'media-group' },
+  title && el('h2', {}, title),
   grid(context, page.items),
   more(context, page));
 
@@ -123,7 +108,7 @@ export const search = collection('search', 'search', {
     context.onLeave(() => clearTimeout(timer));
     // Une fois la vue en place : on vient ici pour taper.
     queueMicrotask(() => input.focus({ preventScroll: true }));
-    return [el('section', { class: 'card' }, el('label', { class: 'field' }, el('span', {}, t('search.label')), input), filter)];
+    return [el('div', { class: 'filters' }, el('label', { class: 'field' }, el('span', {}, t('search.label')), input), filter)];
   },
   draw: (view) => {
     const { context, page, restart } = view;
@@ -149,7 +134,7 @@ export const search = collection('search', 'search', {
           icon('folder'),
           el('span', { class: 'grow' }, album.name, el('small', {}, t('albums.count', { count: album.count }))),
           el('button', { type: 'button', class: 'btn', 'aria-label': `${t('albums.open')} : ${album.name}`, onclick: () => context.openAlbum(album.id) }, t('albums.open')))))),
-      page.total > 0 && list(view, t('search.files'), 'search.count'),
+      page.total > 0 && list(view, t('search.files')),
     ];
   },
 });
@@ -160,7 +145,7 @@ export const favorites = collection('favorites', 'star', {
   fetch: (context, args) => read(context, 'get_favorites', args),
   top: ({ filter }) => [filter],
   draw: (view) => (view.page.total
-    ? [list(view, null, 'favorites.count')]
+    ? [list(view)]
     : [empty('star', t(view.kind === 'all' ? 'favorites.empty' : 'filter.none'))]),
 });
 
@@ -174,26 +159,25 @@ const PERIODS = [
 
 export const recent = collection('recent', 'clock', {
   fetch: (context, { media }) => read(context, 'get_recents', { media }),
-  top: ({ context, filter, restart }) => [el('div', { class: 'player-row start' },
-    filter,
-    el('span', { class: 'grow' }),
-    el('button', {
-      type: 'button',
-      class: 'btn',
-      id: 'clear-recents',
-      onclick: () => context.actions.confirm({
-        title: t('recent.clearTitle'),
-        text: t('recent.clearText'),
-        ok: t('recent.clear'),
-        safe: true,
-        run: async () => { if (await context.actions.call('clear_recents') !== undefined) restart(context); },
-      }),
-    }, t('recent.clear')))],
+  selectable: false,
+  top: ({ filter }) => [filter],
+  actions: ({ context, page, restart }) => [page.total > 0 && el('button', {
+    type: 'button',
+    class: 'btn',
+    id: 'clear-recents',
+    onclick: () => context.actions.confirm({
+      title: t('recent.clearTitle'),
+      text: t('recent.clearText'),
+      ok: t('recent.clear'),
+      safe: true,
+      run: async () => { if (await context.actions.call('clear_recents') !== undefined) restart(context); },
+    }),
+  }, t('recent.clear'))],
   draw: ({ context, page, kind, grid }) => {
     if (!page.total) return [empty('clock', t(kind === 'all' ? 'recent.empty' : 'filter.none'))];
     return PERIODS.map(([key, test]) => {
       const items = page.items.filter((item) => test(item.days));
-      return items.length > 0 && el('section', { class: 'card', 'data-period': key }, el('h2', {}, t(key)), grid(context, items, page.items));
+      return items.length > 0 && el('section', { class: 'media-group', 'data-period': key }, el('h2', {}, t(key)), grid(context, items, page.items));
     });
   },
 });

@@ -1,11 +1,11 @@
-// Vignettes : image servie par l’application, icône si elle n’existe pas.
+// Vignettes : image servie par l’application, icône et nom si elle n’existe pas.
 import { el, icon } from './dom.js';
 import { t } from '../i18n.js';
 
-export const ICONS = { image: 'image', video: 'video', audio: 'music' };
+export const ICONS = { image: 'image', video: 'film', audio: 'music' };
 
-export function picture(context, id, version, iconName, size = 256) {
-  const frame = el('span', { class: 'thumb' }, icon(iconName));
+export function picture(context, id, version, iconName, size = 512, name = null) {
+  const frame = el('span', { class: 'thumb' }, icon(iconName), name && el('span', { class: 'thumb-name' }, name));
   if (id !== null) {
     const image = el('img', { alt: '', decoding: 'async', loading: 'lazy', src: context.thumb(id, size, version) });
     image.addEventListener('load', () => frame.replaceChildren(image), { once: true });
@@ -15,10 +15,43 @@ export function picture(context, id, version, iconName, size = 256) {
   return frame;
 }
 
-export const tile = (context, { id, version, iconName, title, lines, onOpen, data, selected, favorite }) => el(
-  'li', {},
-  el('button', { type: 'button', class: 'tile', 'data-name': data ?? title, onclick: onOpen, ...(selected === undefined ? {} : { 'aria-pressed': String(selected) }) },
-    picture(context, id, version, iconName),
-    el('span', { class: 'tile-title' }, favorite && el('span', { class: 'fav-mark', role: 'img', 'aria-label': t('favorites.mark') }, icon('star')), title),
-    ...lines.filter(Boolean).map((line) => el('small', {}, line))),
-);
+/** `bare` : l’image seule, son nom restant annoncé et visible si elle manque. */
+export const tile = (context, { id, key = id, version, iconName, title, lines = [], onOpen, data, selected, favorite, copies = 0, bare = false }) => {
+  const details = lines.filter(Boolean);
+  return el('li', {},
+    el('button', {
+      type: 'button',
+      class: 'media',
+      'data-name': data ?? title,
+      'data-id': String(key),
+      onclick: onOpen,
+      ...(bare ? { 'aria-label': [title, ...details].join(', '), 'data-tip': title } : {}),
+      ...(selected === undefined ? {} : { 'aria-pressed': String(selected) }),
+    },
+    picture(context, id, version, iconName, 512, bare ? title : null),
+    selected !== undefined && el('span', { class: 'mark pick-mark' }, icon('ok')),
+    favorite && el('span', { class: 'mark fav-mark', role: 'img', 'aria-label': t('favorites.mark') }, icon('star')),
+    copies > 1 && el('span', { class: 'mark copies-mark' }, icon('copy'), t('library.copies', { count: copies })),
+    !bare && el('span', { class: 'media-title' }, title),
+    ...(bare ? [] : details.map((line) => el('small', {}, line)))));
+};
+
+/** Sélecteur : une rainure, une pastille qui glisse (design system). */
+export function segmented(options, current, onPick, { id, label, name = 'data-value' } = {}) {
+  const box = el('div', { class: 'segmented', role: 'group', ...(id ? { id } : {}), ...(label ? { 'aria-label': label } : {}) });
+  const mark = (value) => {
+    box.querySelectorAll('button').forEach((button) => {
+      const on = button.getAttribute(name) === String(value);
+      button.classList.toggle('is-active', on);
+      button.setAttribute('aria-pressed', String(on));
+    });
+    window.DS.refresh();
+  };
+  box.append(...options.map(([value, text, props = {}]) => el('button', {
+    type: 'button', [name]: String(value), ...props, onclick: () => { mark(value); onPick(value); },
+  }, text)));
+  mark(current);
+  // La pastille se place une fois la rainure affichée.
+  requestAnimationFrame(() => window.DS.refresh());
+  return Object.assign(box, { mark });
+}

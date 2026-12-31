@@ -1,6 +1,5 @@
-// Albums = dossiers physiques, tels quels. Liste de consultation : les vignettes
-// et la visionneuse viendront avec les bibliothèques.
-import { el } from '../components/dom.js';
+// Albums = dossiers physiques, tels quels.
+import { el, icon } from '../components/dom.js';
 import { closeDialog, dialogButton, openDialog } from '../components/dialog.js';
 import { createSelection } from '../components/selection.js';
 import { date, size } from '../components/format.js';
@@ -46,8 +45,9 @@ export function showFolder(id) {
 function open(context, id) {
   folder = id;
   pages = 1;
-  shown = '';
-  load(context);
+  selection.reset();
+  // Un autre dossier est un autre écran : en-tête et Capsule repartent de zéro.
+  context.navigate('albums');
 }
 
 async function load(context) {
@@ -69,57 +69,74 @@ async function load(context) {
   target.replaceChildren(...content(context, album));
 }
 
+/** Dernier dossier d’un chemin : un titre reste un nom. */
+const shortName = (name) => name.split(/[\\/]/).filter(Boolean).pop() ?? name;
+
 function content(context, { trail, folders, files, total_files: total, custom_cover: custom }) {
-  const crumbs = el('div', { class: 'player-row start', id: 'trail' },
-    el('button', { type: 'button', class: 'btn', onclick: () => open(context, null) }, t('albums.root')),
-    ...trail.map(([id, name]) => el('button', { type: 'button', class: 'btn', onclick: () => open(context, id) }, name)),
-    el('span', { class: 'grow' }),
-    el('button', { type: 'button', class: 'btn primary', id: 'slideshow-open', onclick: () => context.openSlideshow(folder, trail.at(-1)[1]) }, t('slideshow.open')),
-    custom && el('button', {
-      type: 'button',
-      class: 'btn ghost',
-      id: 'auto-cover',
-      onclick: async () => { if (await context.actions.call('set_cover', { folder, file: null }) !== undefined) { shown = ''; load(context); } },
-    }, t('albums.autoCover')));
   const current = trail.at(-1);
   const album = current && { id: current[0], name: current[1] };
+  const select = selection.sync(context, files.length > 0);
+  const button = (id, iconName, label, onclick, kind = '') => el('button', { type: 'button', class: `btn ${kind}`.trim(), id, onclick }, icon(iconName), label);
+  if (current) {
+    context.header({
+      title: shortName(current[1]),
+      subtitle: t('albums.count', { count: total }),
+      back: () => open(context, trail.at(-2)?.[0] ?? null),
+      actions: selection.active ? [] : [
+        button('slideshow-open', 'play', t('slideshow.open'), () => context.openSlideshow(folder, shortName(current[1])), 'primary'),
+        button('add-files', 'plus', t('files.add'), () => add(context)),
+        select,
+      ],
+    });
+  }
   // Images et vidéos s’ouvrent dans la visionneuse, qui parcourt tout l’album.
   const visual = files.filter((file) => file.media !== 'audio');
-  const items = [
-    ...folders.map((child) => tile(context, {
-      id: child.cover?.[0] ?? null,
-      version: child.cover?.[1] ?? 0,
-      iconName: 'folder',
-      title: child.name,
-      lines: [t('albums.count', { count: child.count })],
-      onOpen: () => open(context, child.id),
-    })),
-    ...files.map((file) => tile(context, {
-      id: file.media === 'audio' ? null : file.id,
-      version: file.modified,
-      iconName: ICONS[file.media],
-      title: file.name,
-      lines: [
-        `${size(file.size)} · ${t('albums.modified', { date: date(file.modified) })}`,
-        file.state !== 'present' && t(`problem.${file.state === 'online' ? 'online' : 'unreadable'}`),
-      ],
-      ...selection.tile(file, () => (file.media === 'audio' ? context.openMedia(file.id, album) : context.openViewer(visual, visual.indexOf(file), album))),
-    })),
-  ];
-  if (!items.length) {
+  const albums = folders.map((child) => tile(context, {
+    id: child.cover?.[0] ?? null,
+    key: `album-${child.id}`,
+    version: child.cover?.[1] ?? 0,
+    iconName: 'folder',
+    title: current ? child.name : shortName(child.name),
+    data: child.name,
+    lines: [t('albums.count', { count: child.count }), !current && child.name],
+    onOpen: () => open(context, child.id),
+  }));
+  const items = files.map((file) => tile(context, {
+    id: file.media === 'audio' ? null : file.id,
+    key: file.id,
+    version: file.modified,
+    iconName: ICONS[file.media],
+    title: file.name,
+    lines: [
+      `${size(file.size)} · ${t('albums.modified', { date: date(file.modified) })}`,
+      file.state !== 'present' && t(`problem.${file.state === 'online' ? 'online' : 'unreadable'}`),
+    ],
+    ...selection.tile(file, (event) => (file.media === 'audio' ? context.openMedia(file.id, album) : context.openViewer(visual, visual.indexOf(file), album, event))),
+  }));
+  if (!albums.length && !items.length) {
     return [empty('folder', t('albums.noMedia'), el('button', { type: 'button', class: 'btn', onclick: () => context.navigate('settings') }, t('action.openSettings')))];
   }
-  if (trail.length) crumbs.append(el('button', { type: 'button', class: 'btn', id: 'add-files', onclick: () => add(context) }, t('files.add')));
+  const crumb = (label, onclick, here) => el('button', { type: 'button', class: 'btn ghost', onclick, ...(here ? { 'aria-current': 'page' } : {}) }, el('span', {}, label));
   return [
-    trail.length ? crumbs : null,
-    el('section', { class: 'card' }, files.length ? el('div', { class: 'player-row start' }, !selection.active && el('span', { class: 'meta grow' }, t('albums.count', { count: total })), selection.bar(context)) : null, el('ul', { class: 'tiles', id: 'album' }, ...items),
-      files.length < total && el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn', onclick: () => { pages += 1; load(context); } }, t('albums.more', { shown: files.length, total })))),
+    current && el('nav', { id: 'trail', 'aria-label': t('albums.trail') },
+      crumb(t('albums.root'), () => open(context, null)),
+      ...trail.flatMap(([id, name], i) => [icon('right'), crumb(shortName(name), () => open(context, id), i === trail.length - 1)]),
+      custom && el('span', { class: 'grow' }),
+      custom && button('auto-cover', 'reset', t('albums.autoCover'), async () => {
+        if (await context.actions.call('set_cover', { folder, file: null }) !== undefined) { shown = ''; load(context); }
+      }, 'ghost')),
+    el('div', { id: 'album', class: 'stack' },
+      albums.length > 0 && el('ul', { class: 'media-grid' }, ...albums),
+      items.length > 0 && el('section', { class: 'media-group' },
+        albums.length > 0 && el('h2', {}, t('albums.files')),
+        el('ul', { class: 'media-grid' }, ...items))),
+    files.length < total && el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn', onclick: () => { pages += 1; load(context); } }, t('albums.more', { shown: files.length, total }))),
   ].filter(Boolean);
 }
 
 export default {
   id: 'albums',
-  icon: 'folder',
+  icon: 'album',
   update: (context) => {
     if (context.index && context.index.status.revision !== revision) {
       revision = context.index.status.revision;

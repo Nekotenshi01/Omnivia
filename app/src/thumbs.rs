@@ -15,7 +15,8 @@ use omnivia_store::{FileRecord, Store};
 use tauri::http::{Request, Response, StatusCode};
 use tauri::UriSchemeResponder;
 
-const SIZES: [u32; 2] = [256, 1024];
+/// Pochettes, grilles, fiche.
+const SIZES: [u32; 3] = [256, 512, 1024];
 /// Un original plus gros n’est pas utilisé tel quel en vignette.
 const MAX_ORIGINAL: u64 = 5 * 1024 * 1024;
 

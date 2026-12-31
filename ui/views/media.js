@@ -2,7 +2,7 @@
 import { el, icon } from '../components/dom.js';
 import { favoriteButton } from '../components/favorite.js';
 import { mediaDate, size } from '../components/format.js';
-import { banner, loading } from '../components/states.js';
+import { banner, empty, loading } from '../components/states.js';
 import { ICONS, picture } from '../components/tiles.js';
 import { t } from '../i18n.js';
 import { confirmEverywhere, confirmLocation } from './trash.js';
@@ -17,12 +17,11 @@ async function load(context) {
   const target = host;
   const info = await context.actions.call('get_media', { id: context.detail.id });
   if (target !== host) return;
-  if (!info) { target.replaceChildren(back(context)); return; }
+  if (!info) { target.replaceChildren(empty('file', t('error.not_found'))); return; }
+  // La date et l’emplacement complètent le nom ; le titre de page reste court.
+  context.header({ subtitle: info.detail.name });
   target.replaceChildren(...content(context, info));
 }
-
-const back = (context) => el('div', { class: 'actions' },
-  el('button', { type: 'button', class: 'btn', id: 'back', onclick: context.closeMedia }, t('action.back')));
 
 const card = (title, ...children) => el('section', { class: 'card' }, el('h2', {}, title), ...children);
 
@@ -87,7 +86,7 @@ function content(context, { detail, favorite, file, file_error: fileError, at_ro
     .map((source) => el('li', {},
       el('span', { class: 'grow' }, t(`source.${source}`), el('small', {}, mediaDate(dates[source]))),
       source === dates.source && el('span', { class: 'badge is-success' }, icon('check'), t('media.used')),
-      source === 'filename' && detail.analyzed && el('button', { type: 'button', class: 'btn', id: 'propose-date', onclick: () => { inputs.date.value = dates.filename; inputs.date.focus(); } }, t('media.useNameDate'))));
+      source === 'filename' && detail.analyzed && el('button', { type: 'button', class: 'btn ghost', id: 'propose-date', onclick: () => { inputs.date.value = dates.filename; inputs.date.focus(); } }, t('media.useNameDate'))));
 
   const name = el('input', { type: 'text', id: 'new-name', maxLength: 255, autocomplete: 'off' });
   name.value = detail.name;
@@ -119,7 +118,7 @@ function content(context, { detail, favorite, file, file_error: fileError, at_ro
     icon('folder'),
     el('span', { class: 'grow' }, location.path,
       location.same_physical_file && el('small', {}, t('media.samePhysical'))),
-    removable && el('button', { type: 'button', class: 'btn icon-only', 'aria-label': `${t('media.trash')} : ${location.path}`, onclick: () => confirmLocation(context, location, gone(location.id)) }, icon('trash')));
+    removable && el('button', { type: 'button', class: 'btn ghost icon-only', 'data-tip': t('media.trash'), 'aria-label': `${t('media.trash')} : ${location.path}`, onclick: () => confirmLocation(context, location, gone(location.id)) }, icon('trash')));
 
   const facts = [
     size(detail.size),
@@ -129,26 +128,25 @@ function content(context, { detail, favorite, file, file_error: fileError, at_ro
   ].filter(Boolean).join(' · ');
 
   // Retouche, partage, impression et gestion du fichier.
-  const action = (id, label, onclick, kind = '') => el('button', { type: 'button', class: `btn ${kind}`.trim(), id, onclick }, label);
+  const action = (id, iconName, label, onclick, kind = '') => el('button', { type: 'button', class: `btn ${kind}`.trim(), id, onclick }, icon(iconName), label);
   const image = detail.media === 'image';
-  const toolbar = el('div', { class: 'player-row start', id: 'file-actions' },
-    favoriteButton(context, detail.id, favorite).node,
-    image && action('edit', t('files.edit'), () => context.openTool('edit', detail.id, detail.modified), 'primary'),
-    action('share', t('files.share'), () => shareDialog(context, [detail.id])),
-    image && action('print', t('files.print'), () => context.openTool('print', detail.id, detail.modified)),
-    action('move', t('files.move'), () => moveDialog(context, [detail.id], detail.name, (result) => (result.done ? reload() : null))),
-    action('delete', t('files.delete'), () => deleteDialog(context, [detail.id], { name: detail.name, atRoot, rootPath }, async (result) => {
+  const toolbar = el('div', { class: 'actions', id: 'file-actions' },
+    favoriteButton(context, detail.id, favorite),
+    image && action('edit', 'edit', t('files.edit'), () => context.openTool('edit', detail.id, detail.modified), 'primary'),
+    action('share', 'share', t('files.share'), () => shareDialog(context, [detail.id])),
+    image && action('print', 'print', t('files.print'), () => context.openTool('print', detail.id, detail.modified)),
+    action('move', 'folder', t('files.move'), () => moveDialog(context, [detail.id], detail.name, (result) => (result.done ? reload() : null))),
+    action('delete', 'trash', t('files.delete'), () => deleteDialog(context, [detail.id], { name: detail.name, atRoot, rootPath }, async (result) => {
       if (!result.done) return;
       // Retiré de l’album : la fiche reste ; à la Corbeille : on la quitte.
       try { await context.invoke('get_media', { id: detail.id }); await reload(); } catch (code) { context.closeMedia(); }
-    }), 'danger'));
+    })));
 
   const [preview, ...cards] = [
-    el('section', { class: 'card preview' },
-      el('h2', {}, detail.name),
-      el('p', { class: 'meta' }, facts),
-      toolbar,
+    el('section', { class: 'preview' },
       picture(context, detail.media === 'audio' ? null : detail.id, detail.modified, ICONS[detail.media], 1024),
+      el('div', {}, el('h2', {}, detail.name), el('p', { class: 'meta' }, facts)),
+      toolbar,
       detail.media === 'audio' && el('div', { class: 'actions' }, el('button', {
         type: 'button',
         class: 'btn primary',
@@ -191,14 +189,12 @@ function content(context, { detail, favorite, file, file_error: fileError, at_ro
             el('span', { class: 'grow' }, tag.name, el('small', {}, tag.value))))))))
         : el('p', { class: 'meta' }, t('media.noMetadata'))),
   ];
-  return [
-    back(context),
-    el('div', { class: 'sheet-columns' }, preview, el('div', { class: 'stack' }, ...cards)),
-  ];
+  return [el('div', { class: 'sheet-columns' }, preview, el('div', { class: 'stack' }, ...cards))];
 }
 
 export default {
   render: (context) => {
+    context.header({ title: t('media.sheet'), subtitle: '', back: context.closeMedia });
     host = el('div', { class: 'stack' }, loading());
     load(context);
     return [host];

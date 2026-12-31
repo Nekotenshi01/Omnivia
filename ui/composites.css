@@ -1,44 +1,22 @@
-/* composites.css — ADAPTATIONS PROVISOIRES (ds-adapt)
-   Composants que la DA validée ne couvre pas : tableau, état de statut, bandeau d'erreur,
-   message d'erreur de champ, modale. Assemblés uniquement à partir des tokens de tokens.css.
-   Statut : vérifiés techniquement (palette, rayons, durées, tailles identiques entre styles),
-   NON validés visuellement par l'utilisateur. Ne fait pas partie de components.css. */
-
-/* Empilement vertical des blocs d'un écran ou d'un formulaire */
-.stack{display:grid;gap:var(--gap-card)}
-
-/* Tableau : posé dans un .group (rayon 8), lignes séparées par l'espacement, survol comme .list li */
-.data-table{width:100%;border-collapse:separate;border-spacing:0 var(--space-2)}
-.data-table th{text-align:left;font-size:var(--fs-label);font-weight:var(--fw-section);color:var(--text-secondary);padding:var(--space-8) var(--space-12)}
-.data-table td{padding:var(--space-10) var(--space-12);vertical-align:middle;transition:background var(--dur-hover)}
-.data-table tbody tr:hover td{background:var(--control-bg-hover)}
-.data-table td:first-child{border-radius:var(--radius-md) 0 0 var(--radius-md)}
-.data-table td:last-child{border-radius:0 var(--radius-md) var(--radius-md) 0;text-align:right}
-.data-table .num{text-align:right}
-
-/* Statut : texte, avec icône d'alerte pour une erreur. Aucune couleur d'état (point ouvert §15). */
-.status{display:flex;align-items:center;gap:var(--space-6)}
-.status.is-error{font-weight:var(--fw-medium)}
-
-/* Bandeau : neutre par défaut, teinté avec .is-error, .is-success ou .is-warning */
-.alert{display:flex;align-items:center;gap:var(--space-12);padding:var(--pad-group);border-radius:var(--radius-md);background:var(--surface-card-nested);border:1px solid var(--control-border-pressed)}
-.alert .grow{flex:1}
+/* composites.css : bandeau, champ en erreur, bouton de suppression, modale.
+   Assemblés avec les seuls tokens. Rendu non validé un par un par l'utilisateur : marquer ds-adapt. */
+.alert{display:flex;align-items:center;gap:var(--space-12);padding:var(--pad-group);border:1px solid var(--control-border-hover);border-radius:var(--radius-md);background:var(--surface-card-nested)}
+.alert .grow{flex:1;min-width:0}
 .alert.is-error,.alert.is-success,.alert.is-warning{background:var(--st-soft);border-color:var(--st)}
-.alert.is-error > .icon,.alert.is-success > .icon,.alert.is-warning > .icon{color:var(--st)}
+.alert.is-error>.icon,.alert.is-success>.icon,.alert.is-warning>.icon{color:var(--st)}
 
-/* Champ en erreur. Précédence des états : focus, puis erreur, puis survol, puis repos. */
-.field.is-error input,.field.is-error select{border-color:var(--state-error)}
-.field.is-error input:focus,.field.is-error select:focus{border-color:var(--accent)}
-.field > .field-error{display:flex;justify-content:flex-start;align-items:center;gap:var(--space-6);font-size:var(--fs-label);color:var(--text-primary)}  /* plus spécifique que .field > span */
+/* Précédence : focus, puis erreur, puis survol, puis repos */
+.field.is-error input:not([type=range],[type=checkbox],[type=radio],[type=color]),.field.is-error select,.field.is-error textarea{border-color:var(--state-error)}
+.field.is-error input:not([type=range],[type=checkbox],[type=radio],[type=color]):focus,.field.is-error select:focus,.field.is-error textarea:focus{border-color:var(--accent-ink)}
+.field>.field-error{display:flex;justify-content:flex-start;align-items:center;gap:var(--space-6);font-size:var(--fs-label);color:var(--text-primary)}
+.field-error .icon{color:var(--state-error)}
 
-/* Bouton de suppression : fond d'erreur, texte --state-error-ink. Mêmes états que .btn.primary. */
-.btn.danger{background:var(--state-error);color:var(--state-error-ink);border-color:transparent;font-weight:var(--fw-medium)}
-.btn.danger:hover:not(:disabled){background:var(--state-error);filter:brightness(1.08);color:var(--state-error-ink)}
-.btn.danger:active:not(:disabled){background:var(--state-error);filter:brightness(1.16)}
-.field.is-error .field-error .icon{color:var(--state-error)}
+.btn.danger{background:var(--state-error) var(--sheen);color:var(--state-error-ink);font-weight:var(--fw-medium)}
+.btn.danger:hover:not(:disabled){background-color:var(--state-error);color:var(--state-error-ink);filter:brightness(1.08)}
+.btn.danger:active:not(:disabled){background-color:var(--state-error);filter:brightness(.95)}
 
-/* Modale : carte (rayon 16) sur un voile dérivé de --surface-window (opacité 72 % : valeur choisie, à valider) */
-.modal-scrim{position:fixed;inset:0;display:grid;place-items:center;padding:var(--space-24);background:color-mix(in srgb,var(--surface-window) 72%,transparent);backdrop-filter:blur(var(--blur-panel,0px));z-index:calc(var(--z-tooltip) - 1)}
-.modal{width:min(480px,100%);box-shadow:var(--shadow-hover);animation:ds-enter var(--dur-enter) var(--ease-enter) both}
+.modal-scrim{position:fixed;inset:0;z-index:var(--z-modal);display:grid;place-items:center;padding:var(--space-24);background:var(--scrim);animation:ds-fade var(--dur-toggle) ease both}
+.modal{width:min(480px,100%);box-shadow:var(--raised-capsule);animation:ds-enter var(--dur-enter) var(--ease-enter) both}
+@keyframes ds-fade{from{opacity:0}}
 .modal-head{display:flex;justify-content:space-between;align-items:center}
 .modal-actions{display:flex;justify-content:flex-end;gap:var(--gap-actions)}

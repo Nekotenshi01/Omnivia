@@ -34,7 +34,7 @@ try {
   Copy-Item -LiteralPath $FfmpegLicense "$work\stage\licences\FFmpeg-LGPL-2.1.txt"
   Copy-Item packaging\ffmpeg\NOTICE.txt "$work\stage\licences\FFmpeg-NOTICE.txt"
   Copy-Item packaging\ffmpeg\build.sh "$work\stage\licences\FFmpeg-build.sh"
-  Copy-Item ui\fonts\OFL.txt "$work\stage\licences\Inter-OFL.txt"
+  Copy-Item ui\OFL-HankenGrotesk.txt "$work\stage\licences\HankenGrotesk-OFL.txt"
 
   Invoke-Step { & $Iscc /Qp "/O$Output" "/DVersion=$version" "/DStage=$work\stage" "/DVisuals=$work\visuels" "/DTestSuffix=$TestSuffix" packaging\windows\omnivia.iss } 'Inno Setup'
   $hash = (Get-FileHash "$Output\Omnivia-setup.exe" -Algorithm SHA256).Hash.ToLower()

@@ -5,12 +5,13 @@ import { setLanguage, t } from './i18n.js';
 import home from './views/home.js';
 import { images, videos } from './views/library.js';
 import music, { showTab } from './views/music.js';
+import { createCapsule } from './components/capsule.js';
 import { createDock } from './components/dock.js';
 import albums from './views/albums.js';
 import { favorites, recent, search } from './views/collections.js';
 import duplicates from './views/duplicates.js';
 import media from './views/media.js';
-import { isFullscreen, setFullscreen } from './components/player.js';
+import { control, isFullscreen, setFullscreen } from './components/player.js';
 import viewer from './views/viewer.js';
 import editor from './views/editor.js';
 import printing from './views/print.js';
@@ -39,19 +40,42 @@ let show = null;
 // Ce que l’écran affiché doit libérer en partant, et ses touches.
 let leaving = [];
 let keys = null;
+// Change à chaque écran : une réponse tardive ne touche ni l’en-tête ni la Capsule du suivant.
+let generation = 0;
+// Vrai quand l’écran occupe la Capsule ; sinon elle montre la lecture en cours.
+let held = false;
+let capsule = null;
+// Entrée en cascade à jouer dès que le contenu arrive ; vignette à retrouver en quittant la visionneuse.
+let entering = false;
+let returning = null;
 
 const thumb = (id, size, version) => window.__TAURI__.core.convertFileSrc(`${id}-${size}-${version}`, 'thumb');
 const source = (id, version) => window.__TAURI__.core.convertFileSrc(`${id}-${version}`, 'media');
-const context = () => ({
-  state, index, navigate, invoke, actions, thumb, source, detail, openMedia, closeMedia,
-  markOpened, viewer: viewing, openViewer, showItem, closeViewer, openAlbum,
-  slideshow: show, openSlideshow, runSlideshow, closeSlideshow,
-  player: dock,
-  tool, openTool, closeTool,
-  rerender: refresh,
-  onLeave: (fn) => leaving.push(fn),
-  onKey: (fn) => { keys = fn; },
-});
+const context = () => {
+  const mine = generation;
+  const live = (action) => (...args) => (mine === generation ? action(...args) : undefined);
+  return {
+    state, index, navigate, invoke, actions, thumb, source, detail, openMedia, closeMedia,
+    markOpened, viewer: viewing, openViewer, showItem, closeViewer, openAlbum,
+    slideshow: show, openSlideshow, runSlideshow, playFrom, closeSlideshow,
+    player: dock,
+    tool, openTool, closeTool,
+    rerender: refresh,
+    header: live(setHeader),
+    capsule: live((role, parts, on) => { held = true; capsule.show(role, parts, on); }),
+    releaseCapsule: live(() => { held = false; dock?.draw(); }),
+    onLeave: (fn) => leaving.push(fn),
+    onKey: live((fn) => { keys = fn; }),
+  };
+};
+
+/** En-tête de l’écran : un nom, une ligne, un retour et une ou deux commandes. */
+function setHeader({ title, subtitle, back, actions: commands } = {}) {
+  if (title !== undefined) $('title').textContent = title;
+  if (subtitle !== undefined) $('subtitle').textContent = subtitle;
+  if (back) $('header-back').replaceChildren(control('back', 'left', t('action.back'), back));
+  if (commands) $('header-actions').replaceChildren(...commands.filter(Boolean));
+}
 
 /** L’écran à montrer : la fiche passe devant la visionneuse, qui passe devant la vue. */
 const screen = () => (tool && (tool.kind === 'print' ? printing : editor)) || (detail && media) || (viewing && viewer) || (show && slideshow) || current;
@@ -60,6 +84,8 @@ function leave() {
   leaving.forEach((fn) => fn());
   leaving = [];
   keys = null;
+  generation += 1;
+  held = false;
 }
 
 function refresh() {
@@ -73,14 +99,16 @@ function refresh() {
 // Construite avant DOMContentLoaded : le design system la prend en charge.
 $('nav').append(...VIEWS.map((view) => el(
   'button',
-  { type: 'button', class: view === current ? 'nav-item is-active' : 'nav-item', 'data-view-id': view.id, 'data-tip': '' },
+  { type: 'button', class: view === current ? 'nav-item is-active' : 'nav-item', 'data-view-id': view.id },
   icon(view.icon),
   el('span', { i18n: `nav.${view.id}` }),
 )));
 
 function translateChrome() {
   $('nav').setAttribute('aria-label', t('nav.label'));
-  // En fenêtre étroite, seul l’icône reste visible : le nom doit rester annoncé.
+  $('pane').setAttribute('aria-label', t('nav.content'));
+  $('capsule').setAttribute('aria-label', t('capsule.label'));
+  // En fenêtre étroite, seule l’icône reste visible : le nom doit rester annoncé.
   $('theme-toggle').setAttribute('aria-label', t('theme.toggle'));
   $('theme-toggle').dataset.tip = t('theme.toggle');
   $('nav').querySelectorAll('.nav-item').forEach((item) => {
@@ -91,21 +119,56 @@ function translateChrome() {
 }
 
 function render() {
-  $('title').textContent = t(`nav.${current.id}`);
-  $('subtitle').textContent = t(`${current.id}.subtitle`);
-  const inSettings = current === settingsView && !detail;
+  const inSettings = screen() === settingsView;
   $('settings').hidden = !inSettings || !state;
   $('view').hidden = inSettings && !!state;
-  if (!state) return;
   leave();
+  $('header-back').replaceChildren();
+  setHeader({ title: t(`nav.${current.id}`), subtitle: t(`${current.id}.subtitle`), actions: [] });
+  $('pane').classList.toggle('is-immersive', !!state && (screen() === viewer || (screen() === slideshow && !!show.slides)));
+  if (!state) return;
   if (isFullscreen() && screen() !== viewer && screen() !== slideshow) setFullscreen(invoke, null, false);
   if (inSettings) {
     fillSettings(state, actions);
   } else {
     $('view').replaceChildren(...screen().render(context()));
   }
-  // Le design system repositionne ses rectangles glissants au redimensionnement.
-  window.dispatchEvent(new Event('resize'));
+  if (!held) dock?.draw(true);
+  // Le design system replace ses pastilles glissantes.
+  window.DS.refresh();
+}
+
+/** Le contenu arrive après coup : on l’anime à ce moment, une seule fois. */
+function arrived() {
+  if (returning) {
+    const { id, scroll, from } = returning;
+    const target = $('view').querySelector(`[data-id="${id}"]`);
+    if (target) {
+      returning = null;
+      entering = false;
+      $('pane').scrollTop = scroll;
+      if (target.getBoundingClientRect().bottom < 0 || target.getBoundingClientRect().top > innerHeight) target.scrollIntoView({ block: 'center' });
+      target.focus({ preventScroll: true });
+      if (from) glide(target.querySelector('.thumb'), from);
+      return;
+    }
+    if ($('view').querySelector('.media')) returning = null;
+  }
+  if (entering && $('view').querySelector('.media, .card, .song, .empty:not([aria-busy]), .tile')) {
+    entering = false;
+    window.DS.enter($('view'));
+    [...$('view').querySelectorAll('.media, .song')].slice(0, 22).forEach((node, i) => window.DS.animate(node, [{ opacity: 0, transform: 'translateY(10px)' }, {}], 260, { delay: i * 18 }));
+  }
+}
+
+/** Fait partir un élément de la place `from` (une vignette, ou l’image en grand). */
+function glide(node, from) {
+  const to = node?.getBoundingClientRect();
+  if (!to?.width || !from.width) return;
+  const scale = Math.max(from.width / to.width, from.height / to.height);
+  const x = from.left + from.width / 2 - (to.left + to.width / 2);
+  const y = from.top + from.height / 2 - (to.top + to.height / 2);
+  window.DS.animate(node, [{ transform: `translate(${x}px, ${y}px) scale(${scale})` }, { transform: 'none' }]);
 }
 
 // La fiche remplace la visionneuse : un renommage ou une suppression périmerait sa liste.
@@ -134,9 +197,12 @@ function closeTool() {
   refresh();
 }
 
-function openViewer(list, at, album = null) {
-  viewing = { list, index: at, album };
+function openViewer(list, at, album = null, event = null) {
+  const from = event?.currentTarget?.querySelector('.thumb')?.getBoundingClientRect();
+  viewing = { list, index: at, album, scroll: $('pane').scrollTop };
   refresh();
+  const image = $('stage')?.querySelector('img');
+  if (from && image) image.addEventListener('load', () => glide(image, from), { once: true });
 }
 
 function showItem(at) {
@@ -145,6 +211,8 @@ function showItem(at) {
 }
 
 function closeViewer() {
+  const from = $('stage')?.querySelector('img')?.getBoundingClientRect();
+  returning = { id: viewing.list[viewing.index].id, scroll: viewing.scroll, from };
   viewing = null;
   refresh();
 }
@@ -154,13 +222,24 @@ function openSlideshow(folder, name) {
   refresh();
 }
 
-function runSlideshow(slides) {
-  show = { ...show, slides };
+function runSlideshow(slides, random) {
+  show = { ...show, slides, random, at: 0 };
   refresh();
 }
 
-function closeSlideshow() {
+/** Diaporama des images de la visionneuse, à partir de celle qui est affichée. */
+function playFrom() {
+  const slides = viewing.list.filter((item) => item.media !== 'video');
+  show = { slides, random: false, at: slides.indexOf(viewing.list[viewing.index]), back: viewing };
+  viewing = null;
+  refresh();
+}
+
+/** `slide` : l’image affichée, retrouvée dans la visionneuse si l’on en vient. */
+function closeSlideshow(slide) {
+  const { back } = show;
   show = null;
+  if (back) viewing = { ...back, index: Math.max(0, back.list.indexOf(slide)) };
   refresh();
 }
 
@@ -177,9 +256,14 @@ function navigate(id) {
   current = VIEWS.find((view) => view.id === id) ?? home;
   $('nav').querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('is-active', item.dataset.viewId === current.id));
   $('banner').replaceChildren();
+  entering = true;
+  returning = null;
   render();
-  document.querySelectorAll('.pane .stagger').forEach((node, index) => node.style.setProperty('--stagger-index', index));
+  $('nav').querySelector('.is-active')?.scrollIntoView({ block: 'nearest' });
   $('pane').scrollTop = 0;
+  window.DS.animate($('header'), [{ opacity: 0, transform: 'translateY(10px)' }, {}], 260);
+  arrived();
+  if (current === settingsView) window.DS.enter($('settings'));
 }
 
 // La barre de lecture vit hors des vues : elle reste d’un écran à l’autre.
@@ -267,11 +351,15 @@ async function saveSettings(changes) {
   }
 }
 
-function applySettings({ theme, style, accentHue, reducedMotion, language }) {
-  window.DS.setMotion(reducedMotion);
+let applying = false;
+
+function applySettings({ theme, accent, reducedMotion, language }) {
+  applying = true;
+  window.DS.setMotion(false);
   window.DS.setTheme(theme);
-  window.DS.setStyle(style);
-  window.DS.setHue(accentHue);
+  window.DS.setAccent(accent);
+  window.DS.setMotion(!reducedMotion);
+  applying = false;
   applyLanguage(language);
 }
 
@@ -279,25 +367,34 @@ function applyLanguage(language) {
   setLanguage(language);
   translateChrome();
   document.querySelectorAll('[data-lang-set]').forEach((button) => button.classList.toggle('is-active', button.dataset.langSet === language));
+  window.DS.refresh();
 }
 
 function bindSettings({ motion, dateFromName }) {
-  document.querySelectorAll('[data-theme-set]').forEach((button) => button.addEventListener('click', () => saveSettings({ theme: button.dataset.themeSet })));
-  document.querySelectorAll('[data-style-set]').forEach((button) => button.addEventListener('click', () => saveSettings({ style: button.dataset.styleSet })));
-  document.querySelectorAll('.swatch').forEach((swatch) => swatch.addEventListener('click', () => saveSettings({ accentHue: Number(swatch.dataset.hue) })));
+  // Le design system applique le choix et l’annonce ; l’application l’enregistre.
+  let later = null;
+  document.documentElement.addEventListener('ds:change', ({ detail: { key, value } }) => {
+    if (applying) return;
+    if (key === 'theme') saveSettings({ theme: value });
+    if (key === 'motion') saveSettings({ reducedMotion: !value });
+    if (key === 'accent') {
+      // Le sélecteur de couleur en propose des dizaines par seconde.
+      clearTimeout(later);
+      later = setTimeout(() => saveSettings({ accent: value }), 200);
+    }
+  });
   document.querySelectorAll('[data-lang-set]').forEach((button) => button.addEventListener('click', () => {
     applyLanguage(button.dataset.langSet);
     saveSettings({ language: button.dataset.langSet });
     render();
   }));
-  document.querySelectorAll('[data-priority-set]').forEach((button) => button.addEventListener('click', () => saveSettings({ datePriority: button.dataset.prioritySet })));
-  dateFromName.addEventListener('click', () => saveSettings({ dateFromName: dateFromName.classList.contains('is-active') }));
-  // Le design system bascule l’interrupteur ; on lit ensuite son état.
-  motion.addEventListener('click', () => {
-    const reducedMotion = motion.classList.contains('is-active');
-    window.DS.setMotion(reducedMotion);
-    saveSettings({ reducedMotion });
-  });
+  document.querySelectorAll('[data-priority-set]').forEach((button) => button.addEventListener('click', () => {
+    saveSettings({ datePriority: button.dataset.prioritySet });
+    fillSettings(state, actions);
+    window.DS.refresh();
+  }));
+  dateFromName.addEventListener('ds:switch', ({ detail }) => saveSettings({ dateFromName: detail.on }));
+  motion.addEventListener('ds:switch', ({ detail }) => window.DS.setMotion(detail.on));
 }
 
 // --- Suivi de l’analyse --------------------------------------------------------
@@ -359,11 +456,6 @@ async function load() {
 document.addEventListener('DOMContentLoaded', () => {
   bindSettings(controls);
   $('nav').querySelectorAll('.nav-item').forEach((item) => item.addEventListener('click', () => navigate(item.dataset.viewId)));
-  $('theme-toggle').addEventListener('click', () => {
-    const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    window.DS.setTheme(theme);
-    saveSettings({ theme });
-  });
   $('confirm-ok').addEventListener('click', () => onConfirm?.());
   document.addEventListener('keydown', (event) => {
     // Un champ de saisie ou une boîte de dialogue garde ses touches.
@@ -372,9 +464,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (event.key === ' ' && event.target.matches?.('button')) return;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     if (keys(key)) event.preventDefault();
-  });
+  }, true); // Avant la modale : Échap ne doit pas fermer aussi l’écran derrière elle.
+  new MutationObserver(arrived).observe($('view'), { childList: true, subtree: true });
+  capsule = createCapsule($('capsule'));
   applyLanguage('fr');
   render();
-  dock = createDock($('dock'), context, showQueue);
+  dock = createDock(capsule, context, { isFree: () => !held, onQueue: showQueue });
   load();
 });
