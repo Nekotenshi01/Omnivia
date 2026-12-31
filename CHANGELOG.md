@@ -1,6 +1,6 @@
 # Historique des versions
 
-## 2.1.0 (à paraître)
+## 2.1.0 (01/01/2027)
 
 ### Nouveau
 - **Installateur, formats** : cochez les photos, vidéos et musiques qu’Omnivia peut ouvrir, par famille
