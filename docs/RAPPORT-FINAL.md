@@ -30,8 +30,7 @@ L'essai « autre disque » dépend du matériel : son exécution n'est pas confi
 
 ## Fonctionnalités incomplètes
 
-- **Installateur** : prévu à l'étape 01, non réalisé. La bêta est un dossier à copier, non signé
-  (SmartScreen peut avertir), sans désinstallateur.
+- **Signature** : l'installateur (étape 12) n'est pas signé ; SmartScreen peut avertir.
 - **Journal d'opérations** : prévu à l'étape 01, non réalisé. La sûreté repose sur « la source reste
   tant que la copie n'est pas vérifiée » et sur la relecture du disque au démarrage.
 - **Restauration depuis Omnivia** : la Corbeille de Windows s'en charge.
@@ -126,6 +125,20 @@ effacée ; l'original reste toujours en place. Essais : `crates/indexer/tests/me
 
 Essais : `crates/indexer/tests/collections.rs` et `tests/e2e/smoke.mjs` (114 contrôles).
 
+## Étape 12 : installateur
+
+`Omnivia-setup.exe`, pour l'utilisateur actuel, sans droits d'administrateur ni Internet. FFmpeg et
+les licences sont compris. Choix du dossier, raccourcis du menu Démarrer (coché) et du Bureau
+(décoché). Omnivia ouvert, WebView2 absent ou dossier inadapté : refus avant toute écriture. La
+désinstallation garde les données ; sur demande, elle les met à la Corbeille.
+
+Essais sous Windows le 31/12/2026, avec une variante séparée : installation à l'écran et muette,
+réinstallation, dossier accentué, fichier verrouillé, Omnivia ouvert, désinstallation à l'écran et
+muette, inventaire identique avant et après (dossiers, raccourcis, registre).
+
+Limites : le style de l'outil garde l'accent bleu de Windows (bouton principal, cases, champ
+actif) ; non essayé sur un PC neuf, avec un compte standard ni à une échelle d'affichage élevée.
+
 ## Problèmes connus
 
 - Après une coupure pendant une copie, un fichier `.omnivia-tmp-…` peut rester un jour ; l'analyse
@@ -151,7 +164,7 @@ Essais : `crates/indexer/tests/collections.rs` et `tests/e2e/smoke.mjs` (114 con
 
 ## Recommandations
 
-1. Créer l'installateur avec désinstallation, puis signer le programme.
+1. Signer le programme et l'installateur (certificat payant).
 2. Refaire les mesures de mémoire et de démarrage sous Windows.
 
 ## Essais de l'étape 09 sous Windows
