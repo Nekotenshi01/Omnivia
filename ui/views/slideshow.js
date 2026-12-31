@@ -69,7 +69,7 @@ function running(context) {
   function showCapsule() {
     context.capsule('slideshow', {
       context: [
-        command('quit', 'x', t('slideshow.quit')),
+        Object.assign(command('quit', 'back', t('action.back')), { className: 'btn icon-only back' }),
         el('div', { id: 'slide-position' },
           el('span', { class: 'capsule-title' }, list[at].name),
           el('span', { class: 'meta' }, t('viewer.position', { index: at + 1, total: list.length }))),

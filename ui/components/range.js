@@ -34,3 +34,10 @@ export function showVolume(value) {
   range.setAttribute('aria-valuetext', percent(value));
   fill(range);
 }
+
+// Échap ferme la barre avant d’agir sur l’écran.
+addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !document.activeElement?.closest('.volume-pop')) return;
+  event.stopPropagation();
+  document.activeElement.blur();
+}, true);

@@ -11,8 +11,16 @@ const watchers = new Set();
 export const excerptOf = () => current?.id ?? null;
 export const watchExcerpt = (listener) => { watchers.add(listener); return () => watchers.delete(listener); };
 
+/** La musique relancée d’ailleurs fait taire l’extrait ; arrêtée, elle ne repart pas après lui. */
+export function heedPlayer(state) {
+  if (!current?.audio) return;
+  if (state === 'playing') stopExcerpt(false);
+  if (state === 'stopped' && current) current.paused = false;
+}
+
+/** Rend la promesse de la reprise. */
 export function stopExcerpt(resume = true) {
-  if (!current) return;
+  if (!current) return Promise.resolve();
   const { audio, timer, paused, pausing, player } = current;
   clearTimeout(timer);
   current = null;
@@ -22,8 +30,9 @@ export function stopExcerpt(resume = true) {
     audio.load();
   }
   // La reprise ne doit pas doubler la pause encore en route.
-  if (paused && resume) pausing.then(() => player.command('play'));
+  const back = paused && resume ? pausing.then(() => player.command('play')) : Promise.resolve();
   watchers.forEach((listener) => listener());
+  return back;
 }
 
 export async function toggleExcerpt(context, song) {
@@ -50,8 +59,8 @@ export async function toggleExcerpt(context, song) {
   audio.addEventListener('ended', () => { if (current === mine) stopExcerpt(); });
   audio.addEventListener('error', () => {
     if (current !== mine) return;
-    stopExcerpt();
-    context.actions.warn(t('music.excerptFailed', { name: song.title }));
+    // La reprise efface le bandeau : le message vient après.
+    stopExcerpt().then(() => context.actions.warn(t('music.excerptFailed', { name: song.title })));
   });
   audio.play().catch(() => {});
   mine.timer = setTimeout(() => { if (current === mine) stopExcerpt(); }, LENGTH_S * 1000);

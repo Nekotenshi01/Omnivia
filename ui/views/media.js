@@ -131,7 +131,7 @@ function content(context, { detail, favorite, file, file_error: fileError, at_ro
   el('button', { type: 'submit', class: 'btn' }, t('media.rename')));
 
   const current = detail.locations.find((l) => l.id === detail.id);
-  const gone = (id) => () => { if (context.isCurrent()) return id === detail.id ? context.dropItem(id) : reload(); return null; };
+  const gone = (id) => () => (id === detail.id ? context.dropItem(id) : context.isCurrent() && reload());
   const locationRow = (location, removable) => el('li', {},
     icon('folder'),
     el('span', { class: 'grow' }, location.path,
@@ -157,7 +157,7 @@ function content(context, { detail, favorite, file, file_error: fileError, at_ro
     action('delete', 'trash', t('files.delete'), () => deleteDialog(context, [detail.id], { name: detail.name, atRoot, rootPath }, async (result) => {
       if (!result.done) return;
       // Retiré de l’album : la fiche reste ; à la Corbeille : on la quitte.
-      try { await context.invoke('get_media', { id: detail.id }); await reload(); } catch (code) { if (context.isCurrent()) context.dropItem(detail.id); }
+      try { await context.invoke('get_media', { id: detail.id }); await reload(); } catch (code) { context.dropItem(detail.id); }
     })));
 
   const [preview, ...cards] = [
@@ -198,7 +198,7 @@ function content(context, { detail, favorite, file, file_error: fileError, at_ro
     card(t('media.locations', { count: detail.locations.length }),
       el('p', { class: 'meta' }, t(detail.locations.length > 1 ? 'media.sameContent' : 'media.singleCopy')),
       el('ul', { class: 'list', id: 'locations' }, ...detail.locations.map((l) => locationRow(l, detail.locations.length > 1))),
-      el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn danger', id: 'trash-all', onclick: () => confirmEverywhere(context, detail.id, detail.locations, () => { if (context.isCurrent()) context.dropItem(detail.id); }) }, t('media.trashAll'))),
+      el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn danger', id: 'trash-all', onclick: () => confirmEverywhere(context, detail.id, detail.locations, () => { context.dropItem(detail.id); }) }, t('media.trashAll'))),
       detail.homonyms.length > 0 && el('h3', {}, t('media.homonyms')),
       detail.homonyms.length > 0 && el('ul', { class: 'list' }, ...detail.homonyms.map((l) => locationRow(l, false)))),
     card(t('media.fileMetadata'),

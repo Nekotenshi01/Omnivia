@@ -12,7 +12,8 @@ import { t } from '../i18n.js';
 const SAVE_EVERY_MS = 5000;
 const PAN = 80;
 let volume = 1;
-let showInfo = true;
+// En fenêtre étroite, l’image garde la place ; le bouton ouvre les informations.
+let showInfo = innerWidth > 720;
 
 /** Image ajustée à la scène, puis zoom, déplacement et rotation d’affichage. */
 function imageStage(context, item) {

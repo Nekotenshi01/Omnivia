@@ -123,6 +123,13 @@ fn file_d_attente_et_priorites_avant_la_liste() {
     // Déjà en attente : elle passe devant, sans doublon.
     c.toggle_priority(numbered(11, "y"));
     assert_eq!(c.snapshot().priority, [20, 21, 11]);
+    // Annulée, elle redevient une piste en attente ordinaire, puis repasse devant.
+    c.toggle_priority(numbered(11, "y"));
+    assert_eq!(
+        (c.snapshot().priority, c.waiting().len()),
+        (vec![20, 21], 4)
+    );
+    c.toggle_priority(numbered(11, "y"));
     // Un second appui annule.
     c.toggle_priority(numbered(21, "q"));
     assert_eq!((c.snapshot().waiting, c.snapshot().index), (3, Some(0)));

@@ -51,10 +51,15 @@ pub async fn get_songs(app: AppHandle, pages: usize) -> Answer<Songs> {
     .await
 }
 
-fn songs_of(store: &Store, ids: &[i64]) -> Answer<Vec<Song>> {
+/// Identifiant négatif : fichier ouvert depuis Windows, hors de la bibliothèque.
+fn songs_of(store: &Store, opened: &Opened, ids: &[i64]) -> Answer<Vec<Song>> {
     let mut songs = Vec::with_capacity(ids.len());
     for &id in ids {
-        songs.extend(store.song(id).map_err(code)?);
+        songs.extend(if id < 0 {
+            opened.song(id)
+        } else {
+            store.song(id).map_err(code)?
+        });
     }
     Ok(songs)
 }
@@ -76,17 +81,7 @@ pub async fn play_songs(
     let opened = app.state::<Opened>().inner().clone();
     work(app, move |store, player| {
         let songs = match ids {
-            Some(ids) => {
-                let mut songs = Vec::with_capacity(ids.len());
-                for id in ids {
-                    songs.extend(if id < 0 {
-                        opened.song(id)
-                    } else {
-                        store.song(id).map_err(code)?
-                    });
-                }
-                songs
-            }
+            Some(ids) => songs_of(store, &opened, &ids)?,
             None => store.songs().map_err(code)?,
         };
         if songs.is_empty() {
@@ -303,8 +298,9 @@ pub async fn get_playlist(app: AppHandle, id: i64) -> Answer<Vec<Line>> {
 /// Met des pistes à la fin de la file d’attente.
 #[tauri::command]
 pub async fn enqueue(app: AppHandle, ids: Vec<i64>) -> Answer<Snapshot> {
+    let opened = app.state::<Opened>().inner().clone();
     work(app, move |store, player| {
-        let songs = songs_of(store, &ids)?;
+        let songs = songs_of(store, &opened, &ids)?;
         if songs.is_empty() {
             return Err("not_found");
         }
@@ -322,8 +318,11 @@ pub async fn enqueue(app: AppHandle, ids: Vec<i64>) -> Answer<Snapshot> {
 /// Rend une piste prioritaire, ou annule sa priorité.
 #[tauri::command]
 pub async fn toggle_priority(app: AppHandle, id: i64) -> Answer<Snapshot> {
+    let opened = app.state::<Opened>().inner().clone();
     work(app, move |store, player| {
-        let track = tracks(songs_of(store, &[id])?).pop().ok_or("not_found")?;
+        let track = tracks(songs_of(store, &opened, &[id])?)
+            .pop()
+            .ok_or("not_found")?;
         player
             .ask(move |c| {
                 c.toggle_priority(track);
@@ -348,6 +347,8 @@ pub async fn get_levels(app: AppHandle, id: i64, from: u64) -> Answer<tauri::ipc
         if record.media == Media::Image || record.state != "present" {
             return Err("unsupported");
         }
+        // Fichier momentanément indisponible : l’interface réessaiera.
+        std::fs::File::open(&record.path).map_err(|_| "file_io")?;
         spectrum
             .levels(&record.path, from)
             .map_err(|_| "unsupported")

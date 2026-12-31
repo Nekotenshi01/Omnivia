@@ -1,4 +1,4 @@
-//! Ouverture d’un fichier par l’application que Windows lui associe, et de la
+//! Ouverture d’un fichier par une application choisie dans Windows, et de la
 //! page de Windows qui en décide.
 
 use std::path::Path;
@@ -8,16 +8,38 @@ use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTME
 use windows::Win32::System::Registry::{
     RegGetValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ,
 };
-use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::UI::Shell::{SHOpenWithDialog, ShellExecuteW, OAIF_EXEC, OPENASINFO};
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows_core::{w, PCWSTR};
 
 use crate::{wide, Result};
 
-/// L’appelant ne passe que des fichiers reconnus comme médias : jamais un programme.
+/// L’appelant ne passe que des adresses fixes : jamais un programme.
 pub fn with_default(path: &Path) -> Result<()> {
     let name = wide(path);
     launch(PCWSTR(name.as_ptr()))
+}
+
+/// Ouvre la fenêtre « Ouvrir avec » de Windows. L’appelant ne passe que des
+/// fichiers reconnus comme médias : jamais un programme.
+pub fn with_choice(path: &Path) -> Result<()> {
+    let name = wide(path);
+    // La fenêtre bloque son fil jusqu’au choix : personne ne l’attend.
+    std::thread::spawn(move || {
+        let info = OPENASINFO {
+            pcszFile: PCWSTR(name.as_ptr()),
+            pcszClass: PCWSTR::null(),
+            oaifInFlags: OAIF_EXEC,
+        };
+        // SAFETY : COM initialisé et libéré sur ce fil ; `name` vit pendant l’appel.
+        unsafe {
+            if CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok() {
+                let _ = SHOpenWithDialog(None, &raw const info);
+                CoUninitialize();
+            }
+        }
+    });
+    Ok(())
 }
 
 /// Inscription faite par l’installateur, sous le nom d’Omnivia.

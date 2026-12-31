@@ -67,7 +67,7 @@ const context = () => {
   const live = (action) => (...args) => (mine === generation ? action(...args) : undefined);
   return {
     state, index, navigate, invoke, actions, thumb, artwork, source, detail, openMedia, goBack,
-    markOpened, viewer: viewing, openViewer, showItem, openAlbum, dropItem, updateItem, refreshState,
+    markOpened, viewer: viewing, openViewer, showItem, openAlbum, dropItem, forget, updateItem, refreshState,
     slideshow: show, openSlideshow, runSlideshow, playFrom, closeSlideshow,
     player: dock,
     tool, openTool,
@@ -190,7 +190,7 @@ function glide(node, from) {
   const scale = Math.max(from.width / to.width, from.height / to.height);
   const x = from.left + from.width / 2 - (to.left + to.width / 2);
   const y = from.top + from.height / 2 - (to.top + to.height / 2);
-  window.DS.animate(node, [{ transform: `translate(${x}px, ${y}px) scale(${scale})` }, { transform: 'none' }]);
+  window.DS.animate(node, [{ transform: `translate(${x}px, ${y}px) scale(${scale})`, zIndex: 1 }, { transform: 'none', zIndex: 1 }]);
 }
 
 /** L’écran affiché, tel qu’on pourra le retrouver. */
@@ -248,15 +248,23 @@ const without = (one, id) => {
   return list.length ? { ...one, list, index: Math.min(one.index - (at < one.index ? 1 : 0), list.length - 1) } : null;
 };
 
+/** Ôte un fichier disparu des écrans gardés pour le retour. */
+function forget(id) {
+  const kept = past.filter((one) => one.detail?.id !== id && one.tool?.id !== id)
+    .map((one) => ({ ...one, was: one.viewing, viewing: without(one.viewing, id) }))
+    .filter((one) => !one.was || one.viewing || one.detail || one.tool);
+  past.splice(0, past.length, ...kept.map(({ was, ...one }) => one));
+}
+
 /** Le fichier n’est plus là : la visionneuse passe au suivant, sinon on revient en arrière. */
 function dropItem(id) {
-  const kept = past.map((one) => ({ ...one, lost: one.detail?.id === id || one.tool?.id === id, viewing: without(one.viewing, id), was: one.viewing }))
-    .filter((one) => !one.lost && !(one.was && !one.viewing && !one.detail && !one.tool));
-  past.splice(0, past.length, ...kept.map(({ lost, was, ...one }) => one));
-  if (viewing && !detail && !tool) {
+  forget(id);
+  // Un autre écran ouvert entre-temps reste en place.
+  const onViewer = screen() === viewer && viewing.list[viewing.index].id === id;
+  if (onViewer) {
     viewing = without(viewing, id);
     if (viewing) { refresh(); return; }
-  }
+  } else if (tool?.id !== id && detail?.id !== id) return;
   if (past.length) goBack(); else navigate(current.id);
 }
 
@@ -367,13 +375,14 @@ const actions = {
   /** Exécute une commande qui renvoie le nouvel état. Retourne vrai en cas de succès. */
   async run(command, args) {
     $('banner').replaceChildren();
-    // Un emplacement ajouté ou réactivé se lit : la fin de cette analyse s’annonce.
-    if (command === 'add_root' || (command === 'set_root_enabled' && args.enabled)) expectEnd();
     // Un autre écran ouvert entre-temps garde ce qui y est saisi.
     const mine = generation;
     const redraw = () => { if (mine === generation || [home, settingsView].includes(screen())) render(); };
     try {
+      const roots = state?.roots.length;
       state = await invoke(command, args);
+      // Un emplacement ajouté ou réactivé se lit : la fin de cette analyse s’annonce.
+      if ((command === 'add_root' && state.roots.length > roots) || (command === 'set_root_enabled' && args.enabled)) expectEnd();
       redraw();
       return true;
     } catch (code) {
@@ -492,15 +501,17 @@ let timer = null;
 let awaited = null;
 // Une analyse très courte peut se finir entre deux interrogations.
 const SHORT_MS = 1500;
-const expectEnd = () => { awaited = { at: performance.now(), seen: false }; };
+/** `asked` : demandée par l’utilisateur, sa fin s’annonce même si elle n’a duré qu’un instant. */
+const expectEnd = (asked = true) => { awaited = { at: performance.now(), seen: false, asked }; };
 
 function announceEnd() {
   if (!awaited || !index) return;
   const { phase } = index.status;
   if (['scanning', 'analyzing'].includes(phase)) { awaited.seen = true; return; }
   if (phase === 'idle' && !awaited.seen && performance.now() - awaited.at < SHORT_MS) return;
+  const known = awaited.seen || awaited.asked;
   awaited = null;
-  if (phase !== 'idle' || index.status.error || !state?.settings.analysisNotice) return;
+  if (!known || phase !== 'idle' || index.status.error || !state?.settings.analysisNotice) return;
   const { images: photos, videos: films, audios } = index.summary;
   toast(t('notice.done'), t('notice.count', { count: photos + films + audios }));
 }
@@ -563,7 +574,7 @@ async function load() {
     state = await invoke('get_state');
     applySettings(state.settings);
     render();
-    expectEnd();
+    expectEnd(false);
     await refreshIndex();
     await openIncoming();
     // Repère pour les essais de bout en bout.

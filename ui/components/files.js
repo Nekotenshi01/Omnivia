@@ -73,6 +73,7 @@ export function deleteDialog(context, ids, { name, rootPath, atRoot }, done) {
     closeDialog();
     const result = await context.actions.call(command, { ids });
     if (!result) return;
+    if (command !== 'remove_from_album') ids.filter((id) => !result.failed.some((f) => f.id === id)).forEach(context.forget);
     // L’exclusion créée doit figurer dans les paramètres.
     if (command === 'hide_files') await context.refreshState();
     await done(result, command === 'remove_from_album');

@@ -1,6 +1,7 @@
 // Lecture en cours : rôle de repos de la Capsule, présent sur tous les écrans.
 import { command as button } from './capsule.js';
 import { el, icon } from './dom.js';
+import { heedPlayer } from './excerpt.js';
 import { clock, control } from './player.js';
 import { fill, showVolume, slider, volumeControl } from './range.js';
 import { follow as listen, spectrum } from './spectrum.js';
@@ -196,6 +197,7 @@ export function createDock(capsule, context, { isFree, onQueue }) {
     const before = state;
     state = next;
     stamp = performance.now();
+    heedPlayer(state.state);
     // Les disques des listes tournent avec la musique.
     document.body.dataset.player = state.state;
     listen('music', state.track ? { id: state.track.id, position, playing: () => state.state === 'playing' } : null);

@@ -4,7 +4,6 @@
 use std::path::Path;
 
 use omnivia_core::media::Media;
-use omnivia_core::queue::Shuffle;
 use omnivia_indexer::ops;
 use omnivia_media::{Fields, FileMetadata};
 use omnivia_store::{
@@ -120,9 +119,7 @@ pub async fn set_favorite(app: AppHandle, id: i64, on: bool) -> Answer<()> {
         store.set_favorite(id, on)?;
         // « Favoris uniquement » suit aussitôt le changement.
         let player = handle.state::<crate::player::Handle>();
-        if player.snapshot().shuffle == Shuffle::Favorites {
-            crate::player::reorder(store, &player, Shuffle::Favorites);
-        }
+        let _ = player.ask(move |c| c.set_favorite(id, on));
         Ok(())
     })
     .await
@@ -271,18 +268,22 @@ pub async fn set_position(app: AppHandle, id: i64, position: i64, duration: i64)
     .await
 }
 
-/// Confie la vidéo à l’application associée par Windows.
+/// Fait choisir par Windows l’application qui lira la vidéo : celle par défaut
+/// peut être Omnivia.
 #[tauri::command]
 pub async fn open_external(app: AppHandle, id: i64) -> Answer<()> {
+    let opened = app.state::<crate::opened::Opened>().inner().clone();
     work(app, move |store, _| {
-        let record = store.file(id)?;
+        let record = opened
+            .file(store, id)
+            .map_err(|_| omnivia_store::Error::NotFound)?;
         // Seule une vidéo est confiée au système (un SVG pourrait s’exécuter ailleurs).
         if record.media != omnivia_core::media::Media::Video {
             return Err(omnivia_media::Error::Unsupported.into());
         }
         #[cfg(windows)]
         {
-            omnivia_platform::open::with_default(&record.path)
+            omnivia_platform::open::with_choice(&record.path)
                 .map_err(|_| omnivia_media::Error::Unsupported)?;
             Ok(())
         }

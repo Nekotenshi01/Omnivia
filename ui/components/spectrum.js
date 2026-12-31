@@ -8,6 +8,9 @@ const RATE = 25;
 const CHUNK_MS = 30000;
 const KEPT = 8;
 const FRAME_MS = 33;
+// Un curseur qu’on glisse traverse la vidéo : seul l’endroit où il se pose est calculé.
+const SETTLE_MS = 200;
+const RETRY_MS = 4000;
 
 // 'music' ou 'video' → { id, position(), playing() }
 const sources = new Map();
@@ -16,6 +19,10 @@ const heights = new Map();
 let invoke = null;
 let running = false;
 let last = 0;
+// Un seul calcul à la fois, pour l’extrait voulu en dernier.
+let busy = false;
+let wanted = { key: null, since: 0 };
+let rest = 0;
 
 export const connect = (call) => { invoke = call; };
 
@@ -29,16 +36,22 @@ export function follow(name, source) {
 }
 
 /** Extrait de trente secondes : absent tant qu’il se calcule, faux s’il est impossible. */
-function chunk(id, number) {
+function chunk(id, number, ahead = false) {
   const key = `${id}:${number}`;
-  if (!chunks.has(key)) {
-    chunks.set(key, null);
-    invoke('get_levels', { id, from: number * CHUNK_MS })
-      .then((bytes) => chunks.set(key, new Uint8Array(bytes)))
-      .catch(() => chunks.set(key, false));
-    if (chunks.size > KEPT) chunks.delete(chunks.keys().next().value);
-  }
-  return chunks.get(key);
+  if (chunks.has(key)) return chunks.get(key);
+  const now = performance.now();
+  if (!ahead && wanted.key !== key) wanted = { key, since: now };
+  if (busy || now < rest || (!ahead && now - wanted.since < SETTLE_MS)) return null;
+  busy = true;
+  invoke('get_levels', { id, from: number * CHUNK_MS })
+    .then((bytes) => chunks.set(key, new Uint8Array(bytes)))
+    // Un format impossible le reste ; une panne passagère mérite un autre essai.
+    .catch((code) => { if (code === 'unsupported') chunks.set(key, false); else rest = performance.now() + RETRY_MS; })
+    .finally(() => {
+      busy = false;
+      if (chunks.size > KEPT) chunks.delete(chunks.keys().next().value);
+    });
+  return null;
 }
 
 function levels({ id, position }) {
@@ -46,7 +59,7 @@ function levels({ id, position }) {
   const number = Math.floor(at / CHUNK_MS);
   const data = chunk(id, number);
   // Le suivant se prépare avant d’en avoir besoin.
-  if (data && at % CHUNK_MS > CHUNK_MS * 0.6 && data.length === BANDS * RATE * (CHUNK_MS / 1000)) chunk(id, number + 1);
+  if (data && at % CHUNK_MS > CHUNK_MS * 0.6 && data.length === BANDS * RATE * (CHUNK_MS / 1000)) chunk(id, number + 1, true);
   if (!data) return data;
   const start = Math.floor(((at % CHUNK_MS) / 1000) * RATE) * BANDS;
   return data.subarray(start, start + BANDS);

@@ -33,6 +33,9 @@ pub struct Waiting {
     pub track: Track,
     /// Les prioritaires passent avant les autres pistes en attente.
     pub priority: bool,
+    /// Mise en file par l’utilisateur, et pas seulement rendue prioritaire.
+    #[serde(skip)]
+    queued: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -219,6 +222,7 @@ impl Controller {
         self.waiting.extend(tracks.into_iter().map(|track| Waiting {
             track,
             priority: false,
+            queued: true,
         }));
         self.revision += 1;
     }
@@ -227,14 +231,29 @@ impl Controller {
     pub fn toggle_priority(&mut self, track: Track) {
         self.revision += 1;
         let found = self.waiting.iter().position(|w| w.track.id == track.id);
-        let already = found.is_some_and(|i| self.waiting[i].priority);
-        if let Some(i) = found {
-            self.waiting.remove(i);
-        }
-        if !already {
+        let old = found.map(|i| self.waiting.remove(i));
+        let queued = old.as_ref().is_some_and(|w| w.queued);
+        let priority = !old.is_some_and(|w| w.priority);
+        // Ajoutée à la file avant d’être prioritaire, elle y garde une place.
+        if priority || queued {
             let at = self.waiting.iter().filter(|w| w.priority).count();
-            let priority = true;
-            self.waiting.insert(at, Waiting { track, priority });
+            self.waiting.insert(
+                at,
+                Waiting {
+                    track,
+                    priority,
+                    queued,
+                },
+            );
+        }
+    }
+
+    /// Reporte un favori ajouté ou retiré dans l’ordre d’écoute en cours.
+    pub fn set_favorite(&mut self, id: i64, favorite: bool) {
+        for (index, track) in self.tracks.iter().enumerate() {
+            if track.id == id {
+                self.queue.set_favorite(index, favorite);
+            }
         }
     }
 

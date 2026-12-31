@@ -184,6 +184,13 @@ Liste reçue le 31/12/2026 après un premier essai sur le PC du propriétaire. R
   hors bibliothèque reçoit un identifiant négatif, en mémoire. Un test compare les extensions de
   l'installateur à celles de `crates/core`.
 
+Exécuté le 31/12/2026 : 111 essais Rust sous Windows, 138 contrôles de bout en bout sous Linux dans
+trois tailles de fenêtre, conformité de l'interface (0 erreur), captures sombres et claires. Deux
+relectures critiques (code, interface) ; leurs défauts importants sont corrigés.
+
+Limites : l'extrait ne lit pas WMA ni AIFF (la lecture complète, oui). « Retirer d'Omnivia » retire
+aussi les copies identiques, les favoris et les récents du fichier.
+
 Non vérifié : sous Windows, « Ouvrir avec » et la page des applications par défaut après une vraie
 installation, le son de la notification, l'extrait et le spectre d'une vidéo dans WebView2.
 

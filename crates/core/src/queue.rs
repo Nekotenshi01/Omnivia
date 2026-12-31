@@ -136,12 +136,40 @@ impl Queue {
         self.step(self.order.len().saturating_sub(1))
     }
 
+    /// Une piste d’avant le mode « favoris » n’est pas rejouée au tour suivant.
+    fn follows(&self, at: usize) -> bool {
+        self.shuffle != Shuffle::Favorites || self.fact(self.order[at]).favorite
+    }
+
+    /// Un favori ajouté ou retiré pendant l’écoute ; ce qui est déjà passé ne revient pas.
+    pub fn set_favorite(&mut self, index: usize, favorite: bool) {
+        if index >= self.items.len() {
+            return;
+        }
+        self.facts.resize(self.items.len(), Fact::default());
+        self.facts[index].favorite = favorite;
+        if self.shuffle != Shuffle::Favorites {
+            return;
+        }
+        let place = self.order.iter().position(|&i| i == index);
+        match place {
+            None if favorite => {
+                let after = self.order.len() - self.at;
+                let at = self.at + 1 + usize::try_from(self.random() % after as u64).unwrap_or(0);
+                self.order.insert(at.min(self.order.len()), index);
+            }
+            Some(at) if !favorite && at > self.at => {
+                self.order.remove(at);
+            }
+            _ => {}
+        }
+    }
+
     fn step(&mut self, by: usize) -> Option<i64> {
         let count = self.order.len();
         for _ in 0..count {
             self.at = (self.at + by) % count;
-            // Une piste d’avant le mode « favoris » n’est pas rejouée au tour suivant.
-            if self.shuffle != Shuffle::Favorites || self.fact(self.order[self.at]).favorite {
+            if self.follows(self.at) {
                 break;
             }
         }
@@ -153,8 +181,10 @@ impl Queue {
         match self.repeat {
             Repeat::One => self.current(),
             Repeat::All => self.forward(),
-            Repeat::Off if self.at + 1 < self.order.len() => self.forward(),
-            Repeat::Off => None,
+            Repeat::Off => {
+                self.at = (self.at + 1..self.order.len()).find(|&at| self.follows(at))?;
+                self.current()
+            }
         }
     }
 
@@ -308,6 +338,35 @@ mod tests {
         q.set_facts(known([0; 4], [false; 4]));
         q.set_shuffle(Shuffle::Favorites);
         assert_eq!((q.advance(), q.current()), (None, Some(20)));
+    }
+
+    #[test]
+    fn favori_change_pendant_l_ecoute() {
+        let mut q = queue(0);
+        q.set_facts(known([0; 4], [true, true, true, false]));
+        q.set_shuffle(Shuffle::Favorites);
+        let second = q.advance();
+        // Le nouveau favori s’ajoute à la suite, sans rejouer ce qui est passé.
+        q.set_favorite(3, true);
+        assert_eq!(q.current(), second);
+        let mut rest: Vec<_> = std::iter::from_fn(|| q.advance()).collect();
+        assert_eq!(rest.len(), 2);
+        rest.extend([Some(10), second].into_iter().flatten());
+        rest.sort_unstable();
+        assert_eq!(rest, [10, 20, 30, 40]);
+        q.set_favorite(9, true);
+    }
+
+    #[test]
+    fn favoris_sans_repetition_s_arretent_a_la_fin() {
+        let mut q = queue(0);
+        q.set_facts(known([0; 4], [true, true, false, false]));
+        q.set_shuffle(Shuffle::Favorites);
+        q.advance();
+        // Une piste choisie hors des favoris, puis retour en arrière.
+        q.select(2);
+        q.backward();
+        assert_eq!(q.advance(), None);
     }
 
     #[test]

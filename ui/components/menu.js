@@ -20,7 +20,7 @@ export function openMenu(event, label, items) {
     onclick: () => { closeMenu(); item.run(); },
   }, icon(item.icon), item.label)));
   const node = el('div', { class: 'menu', role: 'menu', 'aria-label': label }, ...buttons);
-  const from = event.target.closest?.('button, [tabindex]') ?? document.activeElement;
+  const from = event.target.closest?.('button') ?? event.target.closest?.('.song')?.querySelector('.song-title') ?? document.activeElement;
   document.body.append(node);
   opened = { node, from };
   // Ouvert au clavier, l’évènement n’a pas de position : le menu part de l’élément.
