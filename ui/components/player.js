@@ -7,7 +7,7 @@ export function control(id, iconName, label, onClick) {
   return el('button', { type: 'button', class: 'btn ghost icon-only', id, 'data-tip': label, 'aria-label': label, onclick: onClick }, icon(iconName));
 }
 
-/** Flèche de retour, dans un cercle bien visible. */
+/** Flèche de retour, dans un bouton rond. */
 export const backButton = (onClick) => el('button', { type: 'button', class: 'btn icon-only back', id: 'back', 'data-tip': t('action.back'), 'aria-label': t('action.back'), onclick: onClick }, icon('back'));
 
 export const clock = (seconds) => {

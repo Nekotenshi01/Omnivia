@@ -135,6 +135,18 @@ pub async fn mark_opened(app: AppHandle, id: i64) -> Answer<()> {
     work(app, move |store, _| Ok(store.mark_opened(id)?)).await
 }
 
+/// Une vue de plus pour cette vidéo.
+#[tauri::command]
+pub async fn mark_played(app: AppHandle, id: i64) -> Answer<()> {
+    work(app, move |store, _| Ok(store.mark_played(id)?)).await
+}
+
+/// Vues et favoris de ces fichiers, dans le même ordre.
+#[tauri::command]
+pub async fn get_facts(app: AppHandle, ids: Vec<i64>) -> Answer<Vec<omnivia_core::queue::Fact>> {
+    work(app, move |store, _| Ok(store.facts(&ids)?)).await
+}
+
 #[tauri::command]
 pub async fn clear_recents(app: AppHandle) -> Answer<()> {
     work(app, move |store, _| Ok(store.clear_recents()?)).await

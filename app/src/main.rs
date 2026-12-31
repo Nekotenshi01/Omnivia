@@ -156,6 +156,8 @@ fn run() -> tauri::Result<()> {
             organize::set_favorite,
             organize::get_recents,
             organize::mark_opened,
+            organize::mark_played,
+            organize::get_facts,
             organize::clear_recents,
             organize::get_media,
             organize::save_annotation,

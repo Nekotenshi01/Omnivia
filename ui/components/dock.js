@@ -4,13 +4,10 @@ import { el, icon } from './dom.js';
 import { heedPlayer } from './excerpt.js';
 import { clock, control } from './player.js';
 import { fill, showVolume, slider, volumeControl } from './range.js';
+import { ORDERS, ORDER_ICONS, REPEATS, REPEAT_ICONS } from './route.js';
 import { follow as listen, spectrum } from './spectrum.js';
 import { t } from '../i18n.js';
 
-const REPEATS = ['off', 'all', 'one'];
-// Le bouton « aléatoire » passe d’un ordre d’écoute au suivant.
-export const ORDERS = ['off', 'random', 'least', 'favorites'];
-const ORDER_ICONS = { off: 'shuffle', random: 'shuffle', least: 'least', favorites: 'star' };
 const POLL_MS = 500;
 // Durée d’un tour de disque.
 const TURN_MS = 6000;
@@ -88,6 +85,7 @@ export function createDock(capsule, context, { isFree, onQueue }) {
     const found = await context().invoke('get_favorites', { media: 'audio', pages: 1 }).catch(() => null);
     if (found && !found.total) context().actions.warn(t('order.noFavorite'));
   }
+  const nextRepeat = () => command('repeat', (REPEATS.indexOf(state.repeat) + 1) % REPEATS.length);
   let starting = false;
   const playAll = async () => {
     if (starting) return;
@@ -146,6 +144,7 @@ export function createDock(capsule, context, { isFree, onQueue }) {
         slider({ class: 'seek optional', id: 'seek', min: '0', max: '1000', 'aria-label': t('viewer.progress') }),
         volumeControl(state.volume),
         button('shuffle', ORDER_ICONS[state.shuffle], t(`order.${state.shuffle}`), { pressed: state.shuffle !== 'off', optional: true }),
+        button('loop', REPEAT_ICONS[state.repeat], t(`player.repeat.${state.repeat}`), { pressed: state.repeat !== 'off', optional: true }),
         queue,
       ],
     }, {
@@ -154,6 +153,7 @@ export function createDock(capsule, context, { isFree, onQueue }) {
       'player-next': () => command('next'),
       'player-queue': onQueue,
       shuffle: nextOrder,
+      loop: nextRepeat,
       'volume:input': ({ target }) => { held = true; target.setAttribute('aria-valuetext', `${Math.round(Number(target.value) * 100)} %`); setVolume(Number(target.value)); },
       'volume:change': () => { held = false; },
       'seek:input': () => { dragging = true; },
@@ -179,7 +179,7 @@ export function createDock(capsule, context, { isFree, onQueue }) {
     if (analyzed !== revision) { revision = analyzed; missing.clear(); }
     if (!isFree()) { shape = ''; return; }
     const track = state?.track;
-    const signature = JSON.stringify([state?.state, track?.id, track?.title, track?.modified, state?.shuffle, !!state?.waiting, context().artwork?.(track?.id), document.documentElement.lang, track ? 0 : context().index?.summary.audios]);
+    const signature = JSON.stringify([state?.state, track?.id, track?.title, track?.modified, state?.shuffle, state?.repeat, !!state?.waiting, context().artwork?.(track?.id), document.documentElement.lang, track ? 0 : context().index?.summary.audios]);
     if (force || signature !== shape) {
       shape = signature;
       show();
@@ -222,7 +222,7 @@ export function createDock(capsule, context, { isFree, onQueue }) {
   /** Commandes rares, sur l’écran « Lecture en cours » : arrêt et répétition. */
   function modes(onLeave) {
     const stop = control('player-stop', 'stop', t('viewer.stop'), () => command('stop'));
-    const again = control('repeat', 'repeat', '', () => command('repeat', (REPEATS.indexOf(state.repeat) + 1) % 3));
+    const again = control('repeat', 'repeat', '', nextRepeat);
     const label = el('span', { class: 'meta', id: 'repeat-label' });
     // En fenêtre étroite, la Capsule n’a pas la place de ces trois commandes.
     const previous = control('now-previous', 'prev', t('viewer.previous'), () => command('previous'));
@@ -241,6 +241,7 @@ export function createDock(capsule, context, { isFree, onQueue }) {
     const update = (now) => {
       const text = t(`player.repeat.${now.repeat}`);
       again.dataset.mode = now.repeat;
+      again.querySelector('use').setAttribute('href', `#i-${REPEAT_ICONS[now.repeat]}`);
       name(again, text, now.repeat !== 'off');
       name(mix, t(`order.${now.shuffle}`), now.shuffle !== 'off');
       mix.querySelector('use').setAttribute('href', `#i-${ORDER_ICONS[now.shuffle]}`);

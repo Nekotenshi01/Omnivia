@@ -463,6 +463,14 @@ try {
   await click('[data-name="film.mp4"]');
   await appears('#open-external', 'repli vidéo');
   check('commandes vidéo présentes', (await count('#play, #stop, #back-10, #forward-10')) === 4);
+  const tip = (id) => js('return document.getElementById(arguments[0])?.dataset.tip', id);
+  for (const [id, labels] of [['order', ['Aléatoire', 'Aléatoire, les moins vues d’abord', 'Favoris uniquement', 'Lecture dans l’ordre']], ['loop', ['Répéter toute la liste', 'Répéter la vidéo', 'Répétition désactivée']]]) {
+    const seen = [];
+    for (const label of labels) { await click(`#${id}`); seen.push(await tip(id) === label && (await tip(`narrow-${id === 'loop' ? 'repeat' : id}`)) === label); }
+    check(`bouton ${id} d’une vidéo`, seen.every(Boolean), seen);
+  }
+  check('aucun favori parmi les vidéos : message', (await text('#banner')).includes('Aucune vidéo'), await text('#banner'));
+  check('vues et favoris lus par lot', (await js('return window.__TAURI__.core.invoke("get_facts", { ids: [1, -1] })'))?.length === 2);
   await shot('video');
   await click('#back');
   await appears('[data-name="film.mp4"]', 'retour à l’album');
@@ -504,6 +512,11 @@ try {
   await appears('#repeat', 'commandes de lecture');
   await click('#repeat');
   await until('return document.querySelector("#repeat")?.dataset.mode === "all"', 'répéter tout');
+  await click('#loop');
+  await until('return document.querySelector("#loop")?.dataset.tip === "Répéter la piste" && document.querySelector("#repeat").dataset.mode === "one"', 'boucle depuis la Capsule');
+  await click('#loop');
+  await click('#loop');
+  await until('return document.querySelector("#repeat")?.dataset.mode === "all"', 'boucle sur la liste');
   await click('#shuffle');
   await until('return document.querySelector("#shuffle")?.getAttribute("aria-pressed") === "true"', 'aléatoire');
   await click('#shuffle');

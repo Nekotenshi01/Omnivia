@@ -6,6 +6,7 @@ import { factList } from '../components/facts.js';
 import { favoriteButton } from '../components/favorite.js';
 import { showVolume, fill, slider, volumeControl } from '../components/range.js';
 import { follow, spectrum } from '../components/spectrum.js';
+import { createRoute } from '../components/route.js';
 import { backButton, clock, control, isFullscreen, keepFullscreen, setFullscreen } from '../components/player.js';
 import { t } from '../i18n.js';
 
@@ -74,13 +75,14 @@ function imageStage(context, item) {
 }
 
 /** Lecteur : reprise à la dernière position, format illisible confié à Windows. */
-function videoStage(context, item, onChange) {
+function videoStage(context, item, { onChange, onEnd }) {
   const video = el('video', { src: context.source(item.id, item.modified), preload: 'metadata', id: 'video' });
   const stage = el('div', { class: 'stage', id: 'stage' }, video);
   // En fenêtre étroite, la Capsule n’a pas la place de l’avancement : il passe sous l’image.
   const [narrowProgress, narrowTime] = [slider({ min: '0', max: '1000', 'aria-label': t('viewer.progress') }), el('span', { class: 'meta' }, '0:00')];
   let saved = 0;
   let failed = false;
+  let counted = false;
   const save = () => {
     if (failed || !video.duration) return;
     saved = Date.now();
@@ -98,6 +100,12 @@ function videoStage(context, item, onChange) {
     });
     showVolume(volume);
   };
+  // Une vue compte comme une écoute : après trente secondes, ou la moitié d’une vidéo courte.
+  const count = () => {
+    const due = video.duration > 0 && video.currentTime >= Math.min(video.duration / 2, 30);
+    if (due && !counted && !video.paused && item.id > 0) context.invoke('mark_played', { id: item.id }).catch(() => {});
+    counted = due;
+  };
   const reach = ({ target }) => { if (video.duration) video.currentTime = (Number(target.value) / 1000) * video.duration; };
   const play = () => video.play()?.catch(() => {});
   const toggle = () => (video.paused ? play() : video.pause());
@@ -113,12 +121,13 @@ function videoStage(context, item, onChange) {
       // Sans position connue, on part du début.
     }
   }, { once: true });
-  video.addEventListener('timeupdate', () => { show(); if (Date.now() - saved > SAVE_EVERY_MS) save(); });
+  video.addEventListener('timeupdate', () => { show(); count(); if (Date.now() - saved > SAVE_EVERY_MS) save(); });
   video.addEventListener('pause', () => { save(); onChange(); });
   video.addEventListener('play', () => {
     follow('video', { id: item.id, position: () => video.currentTime * 1000, playing: () => !failed && !video.paused });
     onChange();
   });
+  video.addEventListener('ended', onEnd);
   video.addEventListener('click', toggle);
   video.addEventListener('error', () => {
     failed = true;
@@ -130,10 +139,11 @@ function videoStage(context, item, onChange) {
   }, { once: true });
   narrowProgress.addEventListener('input', reach);
   const skip = (id, seconds) => el('button', { type: 'button', class: 'btn ghost', id, 'aria-label': t(seconds > 0 ? 'viewer.forward' : 'viewer.backward', { seconds: Math.abs(seconds) }), onclick: () => jump(seconds) }, `${seconds > 0 ? '+' : '−'}${Math.abs(seconds)} s`);
+  const bar = el('div', { class: 'video-bar narrow-only' }, narrowTime, narrowProgress);
   return {
     stage,
     tools: [skip('back-10', -10), control('stop', 'stop', t('viewer.stop'), stop), skip('forward-10', 10)],
-    bar: el('div', { class: 'video-bar narrow-only' }, narrowTime, narrowProgress),
+    bar,
     show,
     capsule: () => [
       el('span', { class: 'meta optional', id: 'time' }, elapsed()),
@@ -145,6 +155,8 @@ function videoStage(context, item, onChange) {
       'volume:input': ({ target }) => { volume = Number(target.value); video.volume = volume; showVolume(volume); },
     },
     toggle,
+    play,
+    replay: () => { video.currentTime = 0; play(); },
     get playing() { return !failed && !video.paused; },
     get failed() { return failed; },
     keys: { ' ': toggle, j: () => jump(-10), l: () => jump(10) },
@@ -183,10 +195,12 @@ export default {
     const { list, index } = context.viewer;
     const item = list[index];
     const film = item.media === 'video';
-    const go = (step) => context.showItem((index + step + list.length) % list.length);
+    const go = (step) => (route ? route.go(step) : context.showItem((index + step + list.length) % list.length));
     const fullscreen = () => setFullscreen(context.invoke, frame, !isFullscreen()).then(showCapsule);
     const favorite = favoriteButton(context, item.id);
-    const body = film ? videoStage(context, item, () => showCapsule()) : imageStage(context, item);
+    const body = film ? videoStage(context, item, { onChange: () => showCapsule(), onEnd: () => route.ended() }) : imageStage(context, item);
+    const route = film ? createRoute(context, body, () => showCapsule()) : null;
+    if (route) body.bar.append(...route.narrow);
     const main = film ? body.toggle : context.playFrom;
 
     // Le geste principal : lire la vidéo, ou lancer le diaporama depuis cette image.
@@ -205,10 +219,12 @@ export default {
         ],
         tools: [
           ...(film && !body.failed ? body.capsule() : []),
+          ...(route?.buttons() ?? []),
           command('fullscreen', 'full', t('viewer.fullscreen'), { optional: true, pressed: isFullscreen() }),
         ],
-      }, { previous: () => go(-1), play: main, next: () => go(1), fullscreen, ...body.on });
+      }, { previous: () => go(-1), play: main, next: () => go(1), fullscreen, ...body.on, ...route?.on });
       body.show?.();
+      route?.show();
     }
 
     const albumButton = el('button', { type: 'button', class: 'btn ghost', id: 'open-album', disabled: true }, icon('album'), el('span', {}, t('viewer.albumPending')));
@@ -263,6 +279,7 @@ export default {
     });
     showCapsule();
     reload();
+    if (route?.take()) body.play();
     return [frame];
   },
 };

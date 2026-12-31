@@ -25,7 +25,7 @@ pub enum Shuffle {
 }
 
 /// Ce que l’ordre d’écoute doit savoir d’une piste.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct Fact {
     pub plays: i64,
     pub favorite: bool,

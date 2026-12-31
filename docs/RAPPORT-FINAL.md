@@ -179,12 +179,14 @@ Liste reçue le 31/12/2026 après un premier essai sur le PC du propriétaire. R
 - **Spectre** : niveaux réels calculés par FFmpeg, par morceaux de trente secondes, jamais simulés. Il
   est absent si le format n'est pas dans le FFmpeg livré (WebM, MKV, AVI) ou si les animations sont
   coupées.
+- **Ordre et boucle des vidéos** (`ui/components/route.js`) : sur la liste ouverte, gardés jusqu'à la
+  fermeture. Une vue compte comme une écoute. Essayé avec de vraies vidéos dans Edge, neuf parcours.
 - **Pochettes** : gardées dans la base, attachées au contenu ; aucun fichier n'est modifié.
 - **« Ouvrir avec »** : inscription par utilisateur, sans jamais prendre la place par défaut. Un fichier
   hors bibliothèque reçoit un identifiant négatif, en mémoire. Un test compare les extensions de
   l'installateur à celles de `crates/core`.
 
-Exécuté le 31/12/2026 : 111 essais Rust sous Windows, 138 contrôles de bout en bout sous Linux dans
+Exécuté le 31/12/2026 : 111 essais Rust sous Windows, 142 contrôles de bout en bout sous Linux dans
 trois tailles de fenêtre, conformité de l'interface (0 erreur), captures sombres et claires. Deux
 relectures critiques (code, interface) ; leurs défauts importants sont corrigés.
 

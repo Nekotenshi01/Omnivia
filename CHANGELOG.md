@@ -23,12 +23,14 @@ notes de la version 1.0.0 sont conservés.
   déplacer, supprimer ; et pour la musique, file d’attente, priorité, extrait et pochette.
 - **Barre d’actions au-dessus de l’image** : favori, retoucher, imprimer, partager, déplacer, supprimer.
 - **Retirer d’Omnivia** : un fichier peut quitter la bibliothèque sans être supprimé du disque.
-- **Flèche de retour cerclée** sur chaque page : elle ramène à la page précédente, à la même place.
+- **Flèche de retour** sur chaque page : elle ramène à la page précédente, à la même place.
 - **Informations** plus complètes : type, définition, appareil, objectif, réglages, lieu, copies, dossier.
 - **File d’attente** : une liste temporaire, lue avant la suite. « Lecture en cours » montre la file ou
   la liste.
 - **Priorité** : les pistes prioritaires passent d’abord, même en aléatoire, puis la lecture reprend.
-- **Ordre d’écoute** : aléatoire, les moins écoutées d’abord, ou favoris uniquement.
+- **Ordre d’écoute** : aléatoire, les moins écoutées d’abord, ou favoris uniquement. Le même bouton
+  existe pour les vidéos de la liste ouverte, qui s’enchaînent alors seules.
+- **Boucle** dans la Capsule, pour la musique et la vidéo : toute la liste, ou le fichier en cours.
 - **Extrait** de vingt secondes, sans changer la liste.
 - **Disque qui tourne** avec la pochette, et **spectre du son** dans la Capsule et sur la piste écoutée.
 - **Pochettes** au choix pour une playlist, une musique ou une vidéo ; vos fichiers ne changent pas.
@@ -41,7 +43,7 @@ notes de la version 1.0.0 sont conservés.
 - La progression d’une vidéo est aussi dans la Capsule.
 - Toutes les barres se remplissent jusqu’au curseur.
 - Un clic sur une piste la lit.
-- **Répétition et arrêt** de la musique sont dans Musique › Lecture en cours.
+- L’**arrêt** de la musique est dans Musique › Lecture en cours.
 - Le champ **Date** montre la date utilisée par Omnivia ; elle n’est enregistrée que si vous la changez.
 - « Ajouter à une playlist » propose d’en créer une.
 - « Réduire les animations » devient « Animations » : même réglage, formulé à l’endroit.
