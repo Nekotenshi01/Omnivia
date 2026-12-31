@@ -1,6 +1,6 @@
 # Historique des versions
 
-## 2.0.0 (à paraître)
+## 2.0.0 (31/12/2026)
 
 Toute l’interface a été refaite. Les fonctions, la bibliothèque, les favoris, les playlists et les
 notes de la version 1.0.0 sont conservés.

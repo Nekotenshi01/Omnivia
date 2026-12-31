@@ -3,7 +3,7 @@
 Application Windows de gestion de photos, vidéos et musiques. Les albums sont les
 dossiers du disque, et rien n’est déplacé sans action de votre part.
 
-**État : version 2.0.0 (étape 13).** Nouveautés : [historique des versions](CHANGELOG.md).
+**État : version 2.0.0 (étape 14).** Nouveautés : [historique des versions](CHANGELOG.md).
 
 ## Installer
 Lancer `Omnivia-setup.exe` (Windows 11, 64 bits). Ni droits d’administrateur ni Internet ; FFmpeg

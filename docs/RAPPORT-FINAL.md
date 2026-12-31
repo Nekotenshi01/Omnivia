@@ -161,8 +161,8 @@ seule couverture par album.
 | Trois relectures (design, clavier et contrastes, code), puis contre-vérification | défauts bloquants et importants corrigés |
 | Installateur : variante séparée installée puis retirée en mode muet | réussi, aucun fichier restant |
 
-En attente du propriétaire : la couleur `--accent-strong` (`ds-pending` dans `ui/app.css`), et la Capsule
-de Retoucher et d'Imprimer, qui garde la musique au lieu du geste de l'écran.
+Acceptées par le propriétaire le 31/12/2026 : la couleur `--accent-strong` (encore marquée `ds-pending` dans
+`ui/app.css`), et la Capsule de Retoucher et d'Imprimer, qui garde la musique au lieu du geste de l'écran.
 
 Non vérifié : la vraie interface sous Windows (WebView2), la mise à jour depuis une 1.0.0 installée,
 un vrai lecteur d'écran.
