@@ -137,7 +137,7 @@ réinstallation, dossier accentué, fichier verrouillé, Omnivia ouvert, désins
 muette, inventaire identique avant et après (dossiers, raccourcis, registre).
 
 Limites : le style de l'outil garde l'accent bleu de Windows (bouton principal, cases, champ
-actif) ; non essayé sur un PC neuf, avec un compte standard ni à une échelle d'affichage élevée.
+actif), accepté par le propriétaire ; non essayé sur un PC neuf, avec un compte standard ni à une échelle d'affichage élevée.
 
 ## Problèmes connus
 
