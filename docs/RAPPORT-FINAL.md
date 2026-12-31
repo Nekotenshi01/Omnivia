@@ -79,6 +79,11 @@ Accès refusé : testé sous Windows ; non testable sous Linux avec le compte ut
 | `tester.cmd` sur le PC du propriétaire (programmes de l'archive, avant la correction ci-dessous) | 0 série en échec, essai de volume compris |
 | Vérification GitHub, Windows (MSVC) : format, analyse, tests, construction, démarrage, audit | réussie |
 | Vérification GitHub, Linux : format, analyse, tests, audit, construction, bout en bout | réussie |
+| Code corrigé, PC du propriétaire (MSVC) : `cargo test --workspace`, construction finale, démarrage | réussis |
+| Code corrigé, WSL Ubuntu 24.04 : `cargo test --workspace` (72), clippy, format | réussis |
+| Code corrigé, WSL : `smoke.mjs` à 1100 × 720, 1920 × 1080 et 560 × 560 | 103 contrôles réussis à chaque taille |
+| Code corrigé, essai de volume (20 000 fichiers), Windows et WSL | réussi |
+| Test des actions simultanées, répété 20 fois sous WSL | 20 réussites |
 
 La vérification GitHub a d'abord échoué sous Windows : un fichier déplacé ou supprimé pendant sa
 lecture interrompait l'analyse. Corrigé, avec un test. La vérification a ensuite été retirée à la
