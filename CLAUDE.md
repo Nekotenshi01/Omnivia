@@ -12,9 +12,13 @@ suite proposée : `docs/RAPPORT-FINAL.md`.
 - Skills obligatoires : `personal-system-rules` et `personal-ui-design-system` (compte du
   propriétaire ; s'ils ne sont pas chargés, le dire). Aperçu et validation avant un nouvel écran.
   Ne rien dire « vérifié » sans l'avoir exécuté. Tenir `RULES-CHECKLIST.md` à jour avant le code.
-- **Les essais Windows sont lancés par le propriétaire** ; les essais Linux, par Claude.
+- Claude lance les essais automatiques sous Windows (MSVC) et sous Linux (WSL Ubuntu 24.04) ; les
+  essais manuels de l'interface Windows restent au propriétaire.
   Aucune vérification automatique sur GitHub (retirée le 31/12/2026, à la demande du propriétaire).
-- Pas de pull request sans demande.
+- **Claude gère le dépôt GitHub** (accord du propriétaire, 31/12/2026) : commits, envois, pull
+  requests et fusion dans `main` une fois les essais réussis, sans demander. Jamais sans accord :
+  envoi forcé, réécriture de l'historique, suppression de `main` ou du dépôt, publication d'une
+  version.
 
 ## Décisions fixées à l'étape 01
 
@@ -53,7 +57,7 @@ Pour lire tous les formats audio, copier `ffmpeg.exe` à côté de `target\relea
 (recette : `packaging/ffmpeg/`).
 
 Sous Linux ou WSL, essai de bout en bout (paquets `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
-`libayatana-appindicator3-dev`, `webkit2gtk-driver`, `xvfb`, et `cargo install tauri-driver`) :
+`libayatana-appindicator3-dev`, `webkit2gtk-driver`, `xvfb`, Node 22 ou plus récent, et `cargo install tauri-driver`) :
 
 ```bash
 cargo build -p omnivia && dbus-run-session -- xvfb-run -a node tests/e2e/smoke.mjs
