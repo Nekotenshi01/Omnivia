@@ -12,7 +12,8 @@ suite proposée : `docs/RAPPORT-FINAL.md`.
 - Skills obligatoires : `personal-system-rules` et `personal-ui-design-system` (compte du
   propriétaire ; s'ils ne sont pas chargés, le dire). Aperçu et validation avant un nouvel écran.
   Ne rien dire « vérifié » sans l'avoir exécuté. Tenir `RULES-CHECKLIST.md` à jour avant le code.
-- **Les essais Windows sont lancés par le propriétaire** ; les essais Linux, par Claude ou la CI.
+- **Les essais Windows sont lancés par le propriétaire** ; les essais Linux, par Claude.
+  Aucune vérification automatique sur GitHub (retirée le 31/12/2026, à la demande du propriétaire).
 - Pas de pull request sans demande.
 
 ## Décisions fixées à l'étape 01
@@ -65,6 +66,6 @@ Variables d'essai, en version de développement seulement (voir `tests/e2e/smoke
 ## Pièges
 
 - Le dépôt Git est au format **SHA-256** (Git 2.42 ou plus récent ; `actions/checkout` ne le gère
-  pas, la CI clone à la main).
+  pas).
 - Une base ne se modifie que par une nouvelle migration `crates/store/src/schema_vN.sql`.
 - Données de l'application : `%LOCALAPPDATA%\io.github.nekotenshi01.omnivia`.
