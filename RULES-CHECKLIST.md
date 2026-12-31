@@ -13,8 +13,9 @@ Application de bureau Windows 11, niveau Complexe (L). Données personnelles loc
 | Qualité | Interface conforme, éléments inutiles retirés, erreurs journalisées | VÉRIFIÉ : check_conformity.py, clippy, captures à trois tailles |
 | Rapport final | Terminé, incomplet, tests, problèmes, dépendances, performances, suite | docs/RAPPORT-FINAL.md |
 | Étape 10 : ménage | Cache et sauvegardes bornés, copies de travail abandonnées retirées, rien d’autre | VÉRIFIÉ : cargo test (menage.rs) sous Windows et Linux |
+| Étape 11 : Recherche, Favoris, Récents | Conformes à l’aperçu validé par le propriétaire le 31/12/2026 | VÉRIFIÉ : cargo test (collections.rs) sous Windows et Linux, smoke.mjs (114) à trois tailles, check_conformity.py |
 
-Hors périmètre : Favoris, Récents, Recherche, installateur, journal d’opérations (signalés comme incomplets). Écart à l’étape 01 : ni installateur ni journal d’opérations ; décision en attente du propriétaire.
+Hors périmètre : installateur, journal d’opérations (signalés comme incomplets). Écart à l’étape 01 : ni installateur ni journal d’opérations ; décision en attente du propriétaire.
 
 ## 3. Risques (SEC-16)
 - Suppression définitive involontaire : REL-03, SEC-12.

@@ -13,15 +13,6 @@ export const loading = () => el('div', { class: 'card state', role: 'status', 'a
 
 export const empty = (iconName, message, ...actions) => el('div', { class: 'card state stagger' }, icon(iconName), el('p', {}, message), ...actions);
 
-export const unavailable = (iconName, message, ...actions) => el(
-  'div',
-  { class: 'card state stagger' },
-  icon(iconName),
-  badge('warning', t('state.unavailable')),
-  el('p', {}, message),
-  ...actions,
-);
-
 export const banner = (kind, message) => el(
   'div',
   { class: `alert is-${kind}`, role: 'status' },

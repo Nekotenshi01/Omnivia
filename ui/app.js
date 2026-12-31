@@ -7,7 +7,7 @@ import { images, videos } from './views/library.js';
 import music, { showTab } from './views/music.js';
 import { createDock } from './components/dock.js';
 import albums from './views/albums.js';
-import { favorites, recent, search } from './views/placeholders.js';
+import { favorites, recent, search } from './views/collections.js';
 import duplicates from './views/duplicates.js';
 import media from './views/media.js';
 import { isFullscreen, setFullscreen } from './components/player.js';
@@ -44,7 +44,7 @@ const thumb = (id, size, version) => window.__TAURI__.core.convertFileSrc(`${id}
 const source = (id, version) => window.__TAURI__.core.convertFileSrc(`${id}-${version}`, 'media');
 const context = () => ({
   state, index, navigate, invoke, actions, thumb, source, detail, openMedia, closeMedia,
-  viewer: viewing, openViewer, showItem, closeViewer, openAlbum,
+  markOpened, viewer: viewing, openViewer, showItem, closeViewer, openAlbum,
   slideshow: show, openSlideshow, runSlideshow, closeSlideshow,
   player: dock,
   tool, openTool, closeTool,
@@ -112,8 +112,12 @@ function render() {
 function openMedia(id, album = null) {
   viewing = null;
   detail = { id, album };
+  markOpened(id);
   refresh();
 }
+
+/** Retenu parmi les fichiers récents ; un échec ne gêne pas l’ouverture. */
+const markOpened = (id) => invoke('mark_opened', { id }).catch(() => {});
 
 function closeMedia() {
   detail = null;

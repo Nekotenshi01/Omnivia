@@ -6,7 +6,9 @@ use std::path::Path;
 use omnivia_core::media::Media;
 use omnivia_indexer::ops;
 use omnivia_media::{Fields, FileMetadata};
-use omnivia_store::{Annotation, Decision, Detail, DuplicateGroup, Order, Page, Slide, Store};
+use omnivia_store::{
+    Annotation, Decision, Detail, DuplicateGroup, Entries, Order, Page, Slide, Store,
+};
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
@@ -76,9 +78,59 @@ pub async fn get_library(app: AppHandle, media: String, pages: i64) -> Answer<Pa
     .await
 }
 
+fn kind(media: Option<String>) -> Option<Media> {
+    media.as_deref().map(Media::parse)
+}
+
+fn entries(pages: usize) -> usize {
+    pages.clamp(1, 1000) * PAGE as usize
+}
+
+#[tauri::command]
+pub async fn search(
+    app: AppHandle,
+    query: String,
+    media: Option<String>,
+    pages: usize,
+) -> Answer<Entries> {
+    work(app, move |store, _| {
+        Ok(store.search(&query, kind(media), entries(pages))?)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn get_favorites(app: AppHandle, media: Option<String>, pages: usize) -> Answer<Entries> {
+    work(app, move |store, _| {
+        Ok(store.favorites(kind(media), entries(pages))?)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn set_favorite(app: AppHandle, id: i64, on: bool) -> Answer<()> {
+    work(app, move |store, _| Ok(store.set_favorite(id, on)?)).await
+}
+
+#[tauri::command]
+pub async fn get_recents(app: AppHandle, media: Option<String>) -> Answer<Entries> {
+    work(app, move |store, _| Ok(store.recents(kind(media))?)).await
+}
+
+#[tauri::command]
+pub async fn mark_opened(app: AppHandle, id: i64) -> Answer<()> {
+    work(app, move |store, _| Ok(store.mark_opened(id)?)).await
+}
+
+#[tauri::command]
+pub async fn clear_recents(app: AppHandle) -> Answer<()> {
+    work(app, move |store, _| Ok(store.clear_recents()?)).await
+}
+
 #[derive(Serialize)]
 pub struct MediaInfo {
     detail: Detail,
+    favorite: bool,
     /// Ce que le fichier contient réellement.
     file: FileMetadata,
     /// Pourquoi la lecture du fichier a échoué, le cas échéant.
@@ -102,6 +154,7 @@ pub async fn get_media(app: AppHandle, id: i64) -> Answer<MediaInfo> {
         let folder = store.file(id)?.folder;
         let root = store.root_folder(folder)?;
         Ok(MediaInfo {
+            favorite: store.is_favorite(id)?,
             at_root: folder == root,
             // Sans barre finale à l’affichage.
             root_path: store

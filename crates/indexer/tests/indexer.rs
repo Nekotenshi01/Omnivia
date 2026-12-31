@@ -540,4 +540,8 @@ fn volume_de_fichiers() {
             .expect("diaporama");
         assert_eq!(slides.len(), count);
     });
+    time("recherche dans tous les fichiers", &|| {
+        let found = lab.store().search("jpg", None, 120).expect("recherche");
+        assert!(found.total > 0);
+    });
 }

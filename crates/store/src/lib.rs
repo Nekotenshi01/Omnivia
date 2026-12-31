@@ -1,5 +1,6 @@
 //! Persistance SQLite. Seul module qui écrit des requêtes (ARC-07).
 
+mod collections;
 mod index;
 mod library;
 mod music;
@@ -7,6 +8,7 @@ mod paths;
 mod playlists;
 mod viewing;
 
+pub use collections::{AlbumHit, Entries, Entry};
 pub use index::{Album, AlbumFile, AlbumFolder, Found, Known, Metadata, Pending, Problem, Summary};
 pub use library::{
     Annotation, Dates, Decision, Detail, DuplicateGroup, FileRecord, Folder, Item, Location, Page,

@@ -32,6 +32,11 @@
 .tile:hover { background: var(--control-bg-hover); }
 .tile small { color: var(--text-secondary); font-size: var(--fs-label); }
 .tile-title { overflow-wrap: anywhere; }
+/* ds-adapt: étoile des favoris, pleine quand le fichier est marqué. */
+.fav[aria-pressed=true], .fav-mark { color: var(--accent); }
+.fav[aria-pressed=true] .icon, .fav-mark .icon { --icon-secondary: var(--accent); --icon-fill-opacity: 1; }
+.fav-mark { display: inline-flex; vertical-align: text-bottom; margin-inline-end: var(--space-4); }
+.fav-mark .icon { width: var(--space-16); height: var(--space-16); }
 .thumb { display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--radius-md); background: var(--control-bg); color: var(--accent); }
 .thumb img { width: 100%; height: 100%; object-fit: cover; }
 .tiles.is-list .thumb { display: none; }

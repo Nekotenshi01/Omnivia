@@ -1,5 +1,6 @@
 // Visionneuse d’images et lecteur vidéo, sur la liste d’où l’on vient.
 import { el, icon } from '../components/dom.js';
+import { favoriteButton } from '../components/favorite.js';
 import { mediaDate, size } from '../components/format.js';
 import { clock, control, isFullscreen, keepFullscreen, setFullscreen } from '../components/player.js';
 import { t } from '../i18n.js';
@@ -113,7 +114,7 @@ function videoStage(context, item) {
   };
 }
 
-async function fillInfo(context, item, panel, albumButton, facts) {
+async function fillInfo(context, item, panel, albumButton, facts, favorite) {
   let info;
   try {
     info = await context.invoke('get_media', { id: item.id });
@@ -121,6 +122,7 @@ async function fillInfo(context, item, panel, albumButton, facts) {
     return;
   }
   const { detail } = info;
+  favorite.show(info.favorite);
   const current = detail.locations.find((l) => l.id === item.id) ?? detail.locations[0];
   const folderPath = current.path.slice(0, Math.max(current.path.lastIndexOf('\\'), current.path.lastIndexOf('/')));
   const name = folderPath.split(/[\\/]/).pop() || folderPath;
@@ -144,6 +146,8 @@ export default {
     const go = (step) => context.showItem((index + step + list.length) % list.length);
     const albumButton = el('button', { type: 'button', class: 'btn', id: 'open-album', disabled: true }, t('viewer.albumPending'));
     const facts = el('div', {});
+    const favorite = favoriteButton(context, item.id);
+    context.markOpened(item.id);
     const panel = el('aside', { class: 'card', id: 'info', hidden: !showInfo },
       el('h3', {}, t('media.information')), facts,
       el('button', { type: 'button', class: 'btn', id: 'open-sheet', onclick: () => context.openMedia(item.id, context.viewer.album) }, t('viewer.sheet')));
@@ -153,6 +157,7 @@ export default {
       el('div', { class: 'player-row' },
         control('previous', 'prev', t('viewer.previous'), () => go(-1)),
         ...body.controls,
+        favorite.node,
         control('toggle-info', 'info', t('media.information'), toggleInfo),
         control('fullscreen', 'full', t('viewer.fullscreen'), () => setFullscreen(context.invoke, frame, !isFullscreen())),
         control('next', 'next', t('viewer.next'), () => go(1))));
@@ -165,13 +170,14 @@ export default {
         ArrowRight: () => go(1),
         f: () => setFullscreen(context.invoke, frame, !isFullscreen()),
         i: toggleInfo,
+        s: favorite.toggle,
         Escape: () => (isFullscreen() ? setFullscreen(context.invoke, frame, false) : context.closeViewer()),
         ...body.keys,
       };
       actions[key]?.();
       return key in actions;
     });
-    fillInfo(context, item, panel, albumButton, facts);
+    fillInfo(context, item, panel, albumButton, facts, favorite);
     return [el('section', { class: 'card', id: 'viewer' },
       el('div', { class: 'player-row' },
         el('button', { type: 'button', class: 'btn', id: 'back', onclick: context.closeViewer }, t('action.back')),

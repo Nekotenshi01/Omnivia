@@ -114,7 +114,8 @@ try {
     const current = await js('return [...document.querySelectorAll(".nav-item[aria-current=page]")].map(n => n.dataset.viewId).join()');
     check(`vue ${id}`, title === expected[index] && current === id, `${title} / ${current}`);
     if (['favorites', 'recent', 'search'].includes(id)) {
-      check(`${id} annoncé non disponible`, (await text('#view .badge')).includes('Non disponible'));
+      await until('return !!document.querySelector("#results .state")', `${id} vide`);
+      check(`${id} vide mais disponible`, !(await text('#view')).includes('Non disponible'), await text('#view'));
     }
     if (id === 'settings') await shot(id);
   }
@@ -187,6 +188,64 @@ try {
   await shot('fiche-champs');
   await js('document.querySelector("#locations").closest("section").scrollIntoView()');
   await shot('fiche-emplacements');
+
+  // Recherche : saisie, accents, dates, albums, filtre et absence de résultat.
+  const seek = async (value) => { await js('const i = document.querySelector("#query"); i.value = arguments[0]; i.dispatchEvent(new Event("input", { bubbles: true }))', value); await sleep(400); };
+  const found = () => js('return [...document.querySelectorAll("#results .tile")].map(n => n.dataset.name).sort().join()');
+  await click('[data-view-id="search"]');
+  check('champ de recherche prêt à la frappe', (await js('return document.activeElement?.id')) === 'query');
+  await seek('PLAGE');
+  await until('return document.querySelectorAll("#results .tile").length === 1', 'titre trouvé');
+  check('recherche par titre', (await found()) === 'b.15.01.2010.jpg', await found());
+  await seek('aout 2025');
+  await appears('#album-hits li', 'album trouvé sans accent');
+  check('album trouvé sans accent', (await text('#album-hits')).includes('Août 2025'), await text('#results'));
+  await seek('janvier 2010');
+  await until('return document.querySelectorAll("#results .tile").length === 1 && !document.querySelector("#album-hits")', 'recherche par date');
+  check('recherche par date', (await found()) === 'b.15.01.2010.jpg', await found());
+  await shot('recherche');
+  await click('[data-kind="video"]');
+  await appears('#clear-query', 'aucun résultat dans les vidéos');
+  await click('[data-kind="all"]');
+  await seek('<b>introuvable');
+  await says('#results', '« <b>introuvable »', 'message sans résultat');
+  check('saisie affichée comme du texte', (await count('#results .state b')) === 0);
+  await click('#clear-query');
+  await says('#results', 'Tapez un mot', 'recherche effacée');
+
+  // Favoris : étoile de la visionneuse, touche S, fiche.
+  await seek('plage');
+  await appears('#results .tile', 'résultat à ouvrir');
+  await click('#results .tile');
+  await appears('#favorite:not(:disabled)', 'étoile prête');
+  await click('#favorite');
+  await until('return document.querySelector("#favorite").getAttribute("aria-pressed") === "true"', 'favori ajouté');
+  await shot('visionneuse-favori');
+  await js('document.dispatchEvent(new KeyboardEvent("keydown", { key: "s", bubbles: true }))');
+  await until('return document.querySelector("#favorite").getAttribute("aria-pressed") === "false"', 'touche S');
+  await click('#favorite');
+  await until('return document.querySelector("#favorite").getAttribute("aria-pressed") === "true"', 'favori remis');
+  await click('#open-sheet');
+  await appears('#file-actions #favorite', 'étoile sur la fiche');
+  check('étoile pleine sur la fiche', (await js('return document.querySelector("#favorite").getAttribute("aria-pressed")')) === 'true');
+  await click('#back');
+  await appears('#query', 'retour à la recherche');
+  check('recherche gardée au retour', (await js('return document.querySelector("#query").value')) === 'plage');
+  await click('[data-view-id="favorites"]');
+  await appears('#results .fav-mark', 'favori listé');
+  check('un seul favori', (await found()) === 'b.15.01.2010.jpg', await found());
+  await shot('favoris');
+
+  // Récents : ce qui a été ouvert, puis liste effacée sans toucher aux fichiers.
+  await click('[data-view-id="recent"]');
+  await appears('[data-period="recent.today"] .tile', 'fichiers récents');
+  check('fichier ouvert parmi les récents', (await found()).includes('b.15.01.2010.jpg'), await found());
+  await shot('recents');
+  await click('#clear-recents');
+  check('effacer la liste ne supprime rien', (await text('#confirm-text')).includes('Aucun fichier n’est supprimé'));
+  await confirm('liste effacée');
+  await says('#results', 'Aucun fichier ouvert', 'récents vides');
+  check('fichier toujours sur le disque', existsSync(file('2025/Août 2025/b.15.01.2010.jpg')));
 
   // Couverture choisie depuis un album.
   await click('[data-view-id="albums"]');
@@ -342,7 +401,7 @@ try {
   check('aléatoire', (await js('return document.querySelector("#slide-random").getAttribute("aria-pressed")')) === 'true');
   await shot('diaporama');
   await click('#slide-full');
-  await sleep(3400);
+  await appears('#slideshow.is-full.is-idle', 'barre masquée');
   check('barre masquée en plein écran', (await count('#slideshow.is-full.is-idle')) === 1);
   await key('Escape');
   await click('#quit');

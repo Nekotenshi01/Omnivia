@@ -3,8 +3,7 @@
 Application Windows de gestion de photos, vidéos et musiques. Les albums sont les
 dossiers du disque, et rien n’est déplacé sans action de votre part.
 
-**État : bêta (étape 09).** Favoris, Récents et Recherche ne sont pas développés, et il n’y a pas
-encore d’installateur.
+**État : bêta (étape 11).** Il n’y a pas encore d’installateur.
 
 - [Rapport final de la bêta : état, problèmes connus, performances](docs/RAPPORT-FINAL.md)
 - [Analyse et architecture](docs/ARCHITECTURE.md)
