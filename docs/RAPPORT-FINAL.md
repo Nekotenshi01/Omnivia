@@ -106,13 +106,21 @@ Mesurées **sous Linux** (4 cœurs, sans carte graphique), programme optimisé, 
 Sous Windows (essai de volume, étape 08, 20 000 petits fichiers) : inventaire 1,1 s, lecture des
 contenus 10,2 s, nouvel inventaire 59 ms.
 
+## Étape 10 : ménage automatique
+
+Au démarrage, en arrière-plan :
+
+- cache des vignettes : au-delà de 1 Gio, les moins utilisées sont effacées (elles se recalculent) ;
+- sauvegardes des métadonnées : au-delà de 1 Gio, les plus anciennes vont à la Corbeille ; celles de
+  moins de 30 jours sont toujours gardées.
+
+Pendant l'analyse, une copie de travail `.omnivia-tmp-…` d'un autre lancement et de plus d'un jour est
+effacée ; l'original reste toujours en place. Essais : `crates/indexer/tests/menage.rs`.
+
 ## Problèmes connus
 
-- Après une coupure pendant une copie, un fichier `.omnivia-tmp-…` peut rester ; il est ignoré par
-  l'analyse et peut être supprimé à la main.
-- Les copies de sauvegarde des métadonnées (`sauvegardes/` dans les données) ne sont jamais
-  purgées.
-- Le cache des vignettes n'a pas de taille maximale.
+- Après une coupure pendant une copie, un fichier `.omnivia-tmp-…` peut rester un jour ; l'analyse
+  suivante l'efface (étape 10).
 - Une très petite image reste très petite dans l'écran de retouche.
 - HEIC, RAW et vignettes vidéo dépendent des codecs installés dans Windows.
 - LocalSend du Microsoft Store n'est pas détecté.
@@ -136,8 +144,7 @@ contenus 10,2 s, nouvel inventaire 59 ms.
 
 1. Développer Recherche, Récents et Favoris, ou retirer ces entrées.
 2. Créer l'installateur avec désinstallation, puis signer le programme.
-3. Borner le cache et les sauvegardes ; nettoyer les fichiers temporaires restés après une coupure.
-4. Refaire les mesures de mémoire et de démarrage sous Windows.
+3. Refaire les mesures de mémoire et de démarrage sous Windows.
 
 ## Essais de l'étape 09 sous Windows
 

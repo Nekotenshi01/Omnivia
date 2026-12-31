@@ -12,6 +12,7 @@ Application de bureau Windows 11, niveau Complexe (L). Données personnelles loc
 | Performances | Mesurées, sans sacrifier la sûreté des fichiers | VÉRIFIÉ sous Linux : tests/perf/mesure.mjs ; NON VÉRIFIÉ sous Windows |
 | Qualité | Interface conforme, éléments inutiles retirés, erreurs journalisées | VÉRIFIÉ : check_conformity.py, clippy, captures à trois tailles |
 | Rapport final | Terminé, incomplet, tests, problèmes, dépendances, performances, suite | docs/RAPPORT-FINAL.md |
+| Étape 10 : ménage | Cache et sauvegardes bornés, copies de travail abandonnées retirées, rien d’autre | VÉRIFIÉ : cargo test (menage.rs) sous Windows et Linux |
 
 Hors périmètre : Favoris, Récents, Recherche, installateur, journal d’opérations (signalés comme incomplets). Écart à l’étape 01 : ni installateur ni journal d’opérations ; décision en attente du propriétaire.
 
