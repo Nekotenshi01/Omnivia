@@ -5,8 +5,7 @@
 - **Linux** : tests automatiques et essai de bout en bout de la vraie application. La Corbeille,
   le partage et l'imprimante y sont remplacés par des dossiers d'essai.
 - **Windows** : `tester.cmd` et essais manuels, lancés par le propriétaire. Les résultats connus
-  du tableau datent des **étapes 02 à 08**. Pour l'étape 09, voir « Essais du 31/12/2026 » ;
-  les essais manuels de fin de document restent à faire.
+  du tableau datent des **étapes 02 à 08**. Pour l'étape 09, voir « Essais du 31/12/2026 ».
 
 ## Fonctionnalités terminées
 
@@ -83,6 +82,7 @@ Accès refusé : testé sous Windows ; non testable sous Linux avec le compte ut
 | Code corrigé, WSL Ubuntu 24.04 : `cargo test --workspace` (72), clippy, format | réussis |
 | Code corrigé, WSL : `smoke.mjs` à 1100 × 720, 1920 × 1080 et 560 × 560 | 103 contrôles réussis à chaque taille |
 | Code corrigé, essai de volume (20 000 fichiers), Windows et WSL | réussi |
+| Essais manuels 1 à 5 sous Windows (fin de document), version corrigée | déclarés réussis par le propriétaire |
 | Test des actions simultanées, répété 20 fois sous WSL | 20 réussites |
 
 La vérification GitHub a d'abord échoué sous Windows : un fichier déplacé ou supprimé pendant sa
@@ -118,8 +118,8 @@ contenus 10,2 s, nouvel inventaire 59 ms.
 - LocalSend du Microsoft Store n'est pas détecté.
 - Non essayé : disque réellement débranché en cours d'action, partage réseau volumineux, fichiers
   OneDrive « en ligne », chemins de plus de 260 caractères, plusieurs écrans, lecteur d'écran.
-- Les paquets livrés dans l'archive sont construits avec la chaîne GNU et ne contiennent pas la
-  correction du 31/12/2026.
+- L'archive d'origine de l'étape 09 (chaîne GNU) ne contient pas la correction du 31/12/2026 ; le
+  programme du propriétaire a été remplacé par une version corrigée (MSVC).
 
 ## Dépendances nécessaires
 
@@ -134,11 +134,10 @@ contenus 10,2 s, nouvel inventaire 59 ms.
 
 ## Recommandations
 
-1. Faire les essais manuels de l'étape 09 sous Windows (ci-dessous).
-2. Développer Recherche, Récents et Favoris, ou retirer ces entrées.
-3. Créer l'installateur avec désinstallation, puis signer le programme.
-4. Borner le cache et les sauvegardes ; nettoyer les fichiers temporaires restés après une coupure.
-5. Refaire les mesures de mémoire et de démarrage sous Windows.
+1. Développer Recherche, Récents et Favoris, ou retirer ces entrées.
+2. Créer l'installateur avec désinstallation, puis signer le programme.
+3. Borner le cache et les sauvegardes ; nettoyer les fichiers temporaires restés après une coupure.
+4. Refaire les mesures de mémoire et de démarrage sous Windows.
 
 ## Essais de l'étape 09 sous Windows
 

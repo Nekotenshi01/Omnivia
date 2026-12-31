@@ -7,7 +7,7 @@ Application de bureau Windows 11, niveau Complexe (L). Données personnelles loc
 ## 2. Critères (DEV-10)
 | Fonction | Critère | Résultat |
 |---|---|---|
-| Tests fonctionnels | Les 17 domaines demandés contrôlés | VÉRIFIÉ sous Linux : cargo test (71), smoke.mjs (103) ; Windows jusqu’à l’étape 08 : tester.cmd et essais du propriétaire |
+| Tests fonctionnels | Les 17 domaines demandés contrôlés | VÉRIFIÉ sous Linux : cargo test (71), smoke.mjs (103) ; Windows : cargo test (MSVC) et essais manuels de l’étape 09 déclarés réussis par le propriétaire |
 | Robustesse | Fichiers abîmés, accès refusé, disque retiré, volume, interruption, base endommagée, simultanéité, reprise | VÉRIFIÉ sous Linux : tests robustesse.rs, arrêts brutaux, smoke.mjs ; accès refusé : tester.cmd sous Windows |
 | Performances | Mesurées, sans sacrifier la sûreté des fichiers | VÉRIFIÉ sous Linux : tests/perf/mesure.mjs ; NON VÉRIFIÉ sous Windows |
 | Qualité | Interface conforme, éléments inutiles retirés, erreurs journalisées | VÉRIFIÉ : check_conformity.py, clippy, captures à trois tailles |
