@@ -9,6 +9,10 @@
 #ifndef WebViewClient
   #define WebViewClient "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 #endif
+; Verrou d’Omnivia ouvert ; un essai le remplace pour ne pas dépendre du vrai programme.
+#ifndef Mutex
+  #define Mutex "io.github.nekotenshi01.omnivia-sim"
+#endif
 #include Visuals + "\colors.iss"
 #define Id "io.github.nekotenshi01.omnivia"
 #define Name "Omnivia" + TestSuffix
@@ -46,7 +50,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.22000
 ; Nom du verrou de tauri-plugin-single-instance : Omnivia doit être quitté d’abord.
-AppMutex={#Id}-sim
+AppMutex={#Mutex}
 ChangesAssociations=yes
 CloseApplications=no
 SetupLogging=yes
@@ -131,6 +135,26 @@ fr.TaskAudio=Musiques
 en.TaskAudio=Music
 fr.SetDefault=Choisir Omnivia par défaut (ouvre les paramètres de Windows)
 en.SetDefault=Make Omnivia the default (opens Windows settings)
+fr.InstalledTitle=Omnivia est déjà installé
+en.InstalledTitle=Omnivia is already installed
+fr.InstalledDesc=Que voulez-vous faire ?
+en.InstalledDesc=What do you want to do?
+fr.InstalledVersions=Version installée : %1. Version de cet installateur : {#Version}.
+en.InstalledVersions=Installed version: %1. Version in this setup: {#Version}.
+fr.Repair=Réparer
+en.Repair=Repair
+fr.Update=Mettre à jour
+en.Update=Update
+fr.RepairNote=Réparer remet les fichiers du programme, les raccourcis et les formats. Vos favoris, notes et réglages ne changent pas.%n%nIl n'y a rien à mettre à jour : vous avez déjà cette version.
+en.RepairNote=Repair restores the program files, shortcuts and formats. Your favourites, notes and settings do not change.%n%nThere is nothing to update: you already have this version.
+fr.UpdateNote=Mettre à jour installe la version {#Version}. Vos favoris, notes et réglages ne changent pas.%n%nLa réparation n'est pas proposée : la mise à jour remplace déjà tous les fichiers du programme.
+en.UpdateNote=Update installs version {#Version}. Your favourites, notes and settings do not change.%n%nRepair is not offered: the update already replaces every program file.
+fr.RepairDone=Omnivia est réparé
+en.RepairDone=Omnivia is repaired
+fr.UpdateDone=Omnivia est à jour
+en.UpdateDone=Omnivia is up to date
+fr.NewerInstalled=Une version plus récente d'Omnivia est déjà installée (%1).%n%nCet installateur contient la version {#Version}. Rien n'a été modifié.
+en.NewerInstalled=A newer version of Omnivia is already installed (%1).%n%nThis setup contains version {#Version}. Nothing was changed.
 fr.Launch=Ouvrir Omnivia
 en.Launch=Open Omnivia
 fr.Comment=Photos, vidéos et musiques
@@ -237,6 +261,13 @@ const
   RecycleBin = 10;
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
   ApprovedKey = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run';
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#Id}{#TestSuffix}_is1';
+
+var
+  { Version déjà installée, vide s’il n’y en a pas. }
+  Installed: String;
+  { Même version : réparer. Plus ancienne : mettre à jour. }
+  Repairing: Boolean;
 
 function DataDir: String;
 begin
@@ -247,7 +278,7 @@ function HadTask(const Task: String): Boolean;
 var
   Tasks: String;
 begin
-  Result := RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#Id}{#TestSuffix}_is1',
+  Result := RegQueryStringValue(HKCU, UninstallKey,
     'Inno Setup: Selected Tasks', Tasks) and (Pos(',' + Task + ',', ',' + Tasks + ',') > 0);
 end;
 
@@ -263,9 +294,28 @@ begin
   Result := RegQueryStringValue(Root, Key, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0');
 end;
 
+{ Compare la version installée à celle-ci ; illisible, elle est réinstallée. }
+function CompareInstalled: Integer;
+var
+  Old, New: Int64;
+begin
+  Result := 0;
+  if StrToVersion(Installed, Old) and StrToVersion('{#Version}', New) then
+    Result := ComparePackedVersion(Old, New);
+end;
+
 { Prérequis vérifiés avant toute modification (INS-02). }
 function InitializeSetup: Boolean;
 begin
+  if not RegQueryStringValue(HKCU, UninstallKey, 'DisplayVersion', Installed) then
+    Installed := '';
+  Repairing := (Installed <> '') and (CompareInstalled = 0);
+  { Une base plus récente ne s’ouvrirait plus avec un programme plus ancien. }
+  if (Installed <> '') and (CompareInstalled > 0) then begin
+    SuppressibleMsgBox(FmtMessage(CustomMessage('NewerInstalled'), [Installed]), mbError, MB_OK, IDOK);
+    Result := False;
+    Exit;
+  end;
   Result := HasVersion(HKLM32, 'SOFTWARE\' + WebViewKey) or HasVersion(HKCU, 'Software\' + WebViewKey);
   if not Result then
     SuppressibleMsgBox(CustomMessage('NeedsWebView'), mbCriticalError, MB_OK, IDOK);
@@ -319,8 +369,25 @@ end;
 { La page des raccourcis est la dernière avant l’installation. }
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  if CurPageID = wpSelectTasks then
-    WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
+  if CurPageID = wpSelectTasks then begin
+    if Repairing then
+      WizardForm.NextButton.Caption := CustomMessage('Repair')
+    else if Installed <> '' then
+      WizardForm.NextButton.Caption := CustomMessage('Update')
+    else
+      WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
+  end;
+  if (CurPageID = wpFinished) and (Installed <> '') then
+    if Repairing then
+      WizardForm.FinishedHeadingLabel.Caption := CustomMessage('RepairDone')
+    else
+      WizardForm.FinishedHeadingLabel.Caption := CustomMessage('UpdateDone');
+end;
+
+{ Déjà installé : même dossier ; déjà accepté dans cette version : pas de contrat. }
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := ((PageID = wpSelectDir) and (Installed <> '')) or ((PageID = wpLicense) and Repairing);
 end;
 
 { Seconde barrière, avant la première écriture, aussi en mode silencieux. }
@@ -336,8 +403,40 @@ begin
   Text.Font.Color := StrToColor(Color);
 end;
 
+{ Les deux choix restent visibles ; celui qui n’a pas d’objet est grisé et expliqué. }
+procedure CreateInstalledPage;
+var
+  Page: TInputOptionWizardPage;
+  Note: TNewStaticText;
+begin
+  Page := CreateInputOptionPage(wpWelcome, CustomMessage('InstalledTitle'), CustomMessage('InstalledDesc'),
+    FmtMessage(CustomMessage('InstalledVersions'), [Installed]), True, False);
+  Page.Add(CustomMessage('Repair'));
+  Page.Add(CustomMessage('Update'));
+  Page.CheckListBox.ItemEnabled[0] := Repairing;
+  Page.CheckListBox.ItemEnabled[1] := not Repairing;
+  if Repairing then
+    Page.SelectedValueIndex := 0
+  else
+    Page.SelectedValueIndex := 1;
+  Page.CheckListBox.Height := ScaleY(64);
+  Note := TNewStaticText.Create(Page);
+  Note.Parent := Page.Surface;
+  Note.AutoSize := False;
+  Note.WordWrap := True;
+  Note.SetBounds(0, Page.CheckListBox.Top + Page.CheckListBox.Height + ScaleY(12), Page.SurfaceWidth, ScaleY(96));
+  if Repairing then
+    Note.Caption := CustomMessage('RepairNote')
+  else
+    Note.Caption := CustomMessage('UpdateNote');
+  Ink(Page.SubCaptionLabel, '{#ColorTextPrimary}');
+  Ink(Note, '{#ColorTextSecondary}');
+end;
+
 procedure InitializeWizard;
 begin
+  if Installed <> '' then
+    CreateInstalledPage;
   { Icône de dossier de l’outil : en couleurs, hors du design system. }
   WizardForm.SelectDirBitmapImage.Visible := False;
   WizardForm.SelectDirLabel.Left := WizardForm.SelectDirBrowseLabel.Left;

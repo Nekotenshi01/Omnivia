@@ -6,6 +6,8 @@
 - **Installateur, formats** : cochez les photos, vidéos et musiques qu’Omnivia peut ouvrir, par famille
   ou format par format. Une réinstallation garde vos choix.
 - **Installateur, application par défaut** : une case à la fin ouvre la page de Windows où le confirmer.
+- **Installateur, réparer ou mettre à jour** : si Omnivia est déjà installé, il propose de réparer la même
+  version ou de mettre à jour une plus ancienne. Une version plus récente n’est jamais remplacée.
 - **Contrat de licence (CLUF)** : présenté à l’installation, à relire dans Paramètres, À propos.
 - **Ouvrir à la connexion** : Omnivia peut se lancer avec votre session, en réduit si vous le voulez.
 - **Garder en arrière-plan** : fermer la fenêtre peut laisser Omnivia près de l’horloge.

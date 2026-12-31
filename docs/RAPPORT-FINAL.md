@@ -202,6 +202,8 @@ Demandes du propriétaire, reçues le 31/12/2026. Résumé pour l'usage : `CHANG
 
 - **Application par défaut** : Windows interdit à un programme de se l'attribuer. L'installateur inscrit
   les formats cochés ; l'installateur et Paramètres ouvrent la page de Windows.
+- **Déjà installé** : l'installateur compare les versions et propose de réparer (même version) ou de mettre
+  à jour (plus ancienne). Il refuse de remplacer une version plus récente, même en mode silencieux.
 - **Ouverture à la connexion** : clé `Run` de l'utilisateur, argument `--connexion`. Un blocage dans le
   Gestionnaire des tâches est respecté et affiché. « Lancer en réduit » ne joue qu'à la connexion.
 - **Erreurs** : `ui/components/faults.js` relie chaque code à un type, une page et des conseils ; un
