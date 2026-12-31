@@ -101,6 +101,7 @@ fn les_fichiers_abimes_ou_pieges_ne_font_rien_tomber() {
             + engine.store().summary().expect("résumé").audios,
         i64::try_from(cases.len()).expect("nombre")
     );
+    let mut thumbnails = Vec::new();
     for (name, content) in &cases {
         let path = media.join(name);
         let _ = omnivia_media::read(&path);
@@ -108,14 +109,18 @@ fn les_fichiers_abimes_ou_pieges_ne_font_rien_tomber() {
         let _ = omnivia_media::has_location(&path);
         // Sous Windows, le système peut répondre à notre place : on le note.
         if omnivia_media::thumbnail(&path, 256).is_ok() {
-            assert!(cfg!(windows), "miniature inattendue : {name}");
-            println!("miniature fournie par Windows : {name}");
+            thumbnails.push(*name);
         }
         assert!(
             omnivia_media::edit::load(&path).is_err(),
             "retouche inattendue : {name}"
         );
         assert_eq!(&fs::read(&path).expect("relecture"), content, "{name}");
+    }
+    if cfg!(windows) {
+        println!("miniatures fournies par Windows : {thumbnails:?}");
+    } else {
+        assert!(thumbnails.is_empty(), "inattendues : {thumbnails:?}");
     }
     let _ = fs::remove_dir_all(base);
 }
