@@ -5,6 +5,7 @@ import { setLanguage, t } from './i18n.js';
 import home from './views/home.js';
 import { images, videos } from './views/library.js';
 import music, { showTab } from './views/music.js';
+import { byMouse, restoreFocus } from './components/focus.js';
 import { createCapsule } from './components/capsule.js';
 import { createDock } from './components/dock.js';
 import albums from './views/albums.js';
@@ -61,9 +62,10 @@ const context = () => {
     player: dock,
     tool, openTool, closeTool,
     rerender: refresh,
+    isCurrent: () => mine === generation,
     header: live(setHeader),
     capsule: live((role, parts, on) => { held = true; capsule.show(role, parts, on); }),
-    releaseCapsule: live(() => { held = false; dock?.draw(); }),
+    releaseCapsule: live(() => { const was = held; held = false; dock?.draw(was); }),
     onLeave: (fn) => leaving.push(fn),
     onKey: live((fn) => { keys = fn; }),
   };
@@ -136,13 +138,14 @@ function render() {
   if (!held) dock?.draw(true);
   // Le design system replace ses pastilles glissantes.
   window.DS.refresh();
+  restoreFocus(() => ($('pane').classList.contains('is-immersive') ? $('next') ?? $('capsule').querySelector('.round') : $('title')));
 }
 
 /** Le contenu arrive après coup : on l’anime à ce moment, une seule fois. */
 function arrived() {
   if (returning) {
     const { id, scroll, from } = returning;
-    const target = $('view').querySelector(`[data-id="${id}"]`);
+    const target = $('view').querySelector(`[data-id="${id}"], #sheet-${id}`);
     if (target) {
       returning = null;
       entering = false;
@@ -152,7 +155,7 @@ function arrived() {
       if (from) glide(target.querySelector('.thumb'), from);
       return;
     }
-    if ($('view').querySelector('.media')) returning = null;
+    if ($('view').querySelector('.media, .song, .empty:not([aria-busy])')) returning = null;
   }
   if (entering && $('view').querySelector('.media, .card, .song, .empty:not([aria-busy]), .tile')) {
     entering = false;
@@ -173,8 +176,10 @@ function glide(node, from) {
 
 // La fiche remplace la visionneuse : un renommage ou une suppression périmerait sa liste.
 function openMedia(id, album = null) {
+  // Au retour, on retrouve le fichier à sa place dans la liste.
+  const back = { id, scroll: viewing ? viewing.scroll : $('pane').scrollTop };
   viewing = null;
-  detail = { id, album };
+  detail = { id, album, back };
   markOpened(id);
   refresh();
 }
@@ -183,6 +188,7 @@ function openMedia(id, album = null) {
 const markOpened = (id) => invoke('mark_opened', { id }).catch(() => {});
 
 function closeMedia() {
+  returning = detail?.back ?? null;
   detail = null;
   refresh();
 }
@@ -284,13 +290,16 @@ const actions = {
   /** Exécute une commande qui renvoie le nouvel état. Retourne vrai en cas de succès. */
   async run(command, args) {
     $('banner').replaceChildren();
+    // Un autre écran ouvert entre-temps garde ce qui y est saisi.
+    const mine = generation;
+    const redraw = () => { if (mine === generation || [home, settingsView].includes(screen())) render(); };
     try {
       state = await invoke(command, args);
-      render();
+      redraw();
       return true;
     } catch (code) {
       showError(String(code));
-      render();
+      redraw();
       return false;
     }
   },
@@ -328,7 +337,6 @@ const actions = {
       return (await invoke(command, args)) ?? null;
     } catch (code) {
       showError(String(code));
-      $('pane').scrollTop = 0;
       return undefined;
     }
   },
@@ -337,7 +345,6 @@ const actions = {
   },
   notify(text) {
     $('banner').replaceChildren(banner('success', text));
-    $('pane').scrollTop = 0;
   },
 };
 
@@ -460,12 +467,22 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('keydown', (event) => {
     // Un champ de saisie ou une boîte de dialogue garde ses touches.
     if (!keys || !$('confirm').hidden || isDialogOpen() || event.ctrlKey || event.altKey || event.metaKey) return;
-    if (event.target.matches?.('input, textarea, select')) return;
-    if (event.key === ' ' && event.target.matches?.('button')) return;
+    if (event.target.matches?.('input:not([type=range]), textarea, select')) return;
+    // Un curseur ne garde que les touches qui le déplacent.
+    if (event.target.matches?.('input') && /^(Arrow|Page|Home|End)/.test(event.key)) return;
+    // Après un clic dans la Capsule, Espace reste le geste de l’écran.
+    if (event.key === ' ' && event.target.matches?.('button') && !(byMouse() && event.target.closest('#capsule'))) return;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-    if (keys(key)) event.preventDefault();
+    if (keys(key, event)) event.preventDefault();
   }, true); // Avant la modale : Échap ne doit pas fermer aussi l’écran derrière elle.
-  new MutationObserver(arrived).observe($('view'), { childList: true, subtree: true });
+  new MutationObserver(() => {
+    arrived();
+    // Pendant un chargement ou un retour à la grille, la bonne commande n’est pas encore là.
+    if (!returning && !$('view').querySelector('[aria-busy]')) restoreFocus(() => ($('pane').classList.contains('is-immersive') ? null : $('title')));
+  }).observe($('view'), { childList: true, subtree: true });
+  // La description lue suit l’infobulle quand elle change.
+  new MutationObserver((changes) => changes.forEach(({ target }) => target.setAttribute('aria-description', target.dataset.tip ?? '')))
+    .observe(document.body, { attributes: true, attributeFilter: ['data-tip'], subtree: true });
   capsule = createCapsule($('capsule'));
   applyLanguage('fr');
   render();

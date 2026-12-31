@@ -110,7 +110,7 @@ export default {
     const host = el('div', { class: 'stack' }, loading());
     Promise.all([context.actions.call('edit_open', { id: context.tool.id }), context.actions.call('get_printers')]).then(([info, printers]) => {
       if (info && printers) build(context, host, info, printers);
-      else host.replaceChildren(empty('print', t('error.printer_failed')));
+      else host.replaceChildren(empty('print', t(info ? 'error.printer_failed' : 'error.unreadable')));
     });
     return [host];
   },

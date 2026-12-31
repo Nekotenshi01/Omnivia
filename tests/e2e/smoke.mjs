@@ -88,7 +88,7 @@ try {
   const expected = ['Accueil', 'Images', 'Vidéos', 'Musique', 'Albums', 'Doublons', 'Favoris', 'Récents', 'Recherche', 'Paramètres'];
   const labels = await js('return [...document.querySelectorAll(".nav-item span")].map(n => n.textContent)');
   check('dix entrées de navigation', JSON.stringify(labels) === JSON.stringify(expected), labels);
-  check('trois dossiers du système enregistrés', (await text('#view')).includes('3 actif(s) sur 3'), await text('#view'));
+  check('trois dossiers du système enregistrés', (await text('#view')).includes('3 actifs sur 3'), await text('#view'));
   const settled = 'return document.querySelector("#analysis [role=status]")?.textContent.startsWith("À jour")';
   await until(settled, 'analyse initiale terminée');
   check('quatre images comptées', (await total('images')) === '4', await total('images'));
@@ -179,7 +179,7 @@ try {
   check('fichier inchangé après saisie', readFileSync(file('2025/Août 2025/b.15.01.2010.jpg')).equals(before));
   check('distinction base / fichier', (await text('[data-in-file="title"]')).includes('rien'), await text('[data-in-file="title"]'));
   await click('#write');
-  check('écriture confirmée ancien → nouveau', (await text('#confirm-text')).includes('« rien » devient « Plage <b> »'), await text('#confirm-text'));
+  check('écriture confirmée ancien → nouveau', (await text('#confirm-text')).includes('« rien » devient « Plage <b> »'), await text('#confirm-text'));
   await confirm('écriture');
   await says('#banner', 'Fichier modifié', 'fichier écrit');
   check('titre lu dans le fichier', (await text('[data-in-file="title"]')).includes('Plage <b>'), await text('[data-in-file="title"]'));
@@ -212,7 +212,7 @@ try {
   await appears('#clear-query', 'aucun résultat dans les vidéos');
   await click('[data-kind="all"]');
   await seek('<b>introuvable');
-  await says('#results', '« <b>introuvable »', 'message sans résultat');
+  await says('#results', '« <b>introuvable »', 'message sans résultat');
   check('saisie affichée comme du texte', (await count('#results .empty b')) === 0);
   await click('#clear-query');
   await says('#results', 'Tapez un mot', 'recherche effacée');
@@ -264,7 +264,7 @@ try {
   await says('#banner', 'Couverture choisie', 'couverture enregistrée');
   await click('#back');
   await appears('#auto-cover', 'retour à la couverture automatique');
-  await click('#back');
+  await click('#trail button:nth-child(5)');
   await until('return !!document.querySelector(`[data-name="Août 2025"] .thumb img`)?.naturalWidth', 'couverture affichée');
   await shot('albums-couvertures');
 
@@ -355,6 +355,9 @@ try {
   await click('#zoom-in');
   check('zoom', (await text('#zoom-level')) === '125 %', await text('#zoom-level'));
   await click('#rotate');
+  await js('document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", shiftKey: true, bubbles: true }))');
+  // L’image d’essai fait 40 × 30 : le déplacement s’arrête à la moitié de sa hauteur agrandie.
+  check('image agrandie déplacée au clavier, sans sortir de la scène', (await js('return document.querySelector("#stage img").style.transform')).includes('translate(-18.75px'), await js('return document.querySelector("#stage img").style.transform'));
   check('rotation d’affichage', (await js('return document.querySelector("#stage img").style.transform')).includes('rotate(90deg)'));
   await says('#info', 'Septembre 2025', 'informations');
   check('informations du fichier', (await text('#info')).includes('40 × 30'), await text('#info'));
@@ -383,12 +386,12 @@ try {
   await click('#back');
   await appears('[data-name="film.mp4"]', 'album 2025');
   await click('#slideshow-open');
-  await says('#slide-count', '5 image(s)', 'avec les sous-dossiers');
+  await says('#slide-count', '5 images', 'avec les sous-dossiers');
   await shot('diaporama-reglages');
   await click('#recursive');
-  await says('#slide-count', '1 image(s)', 'sans les sous-dossiers');
+  await says('#slide-count', '1 image', 'sans les sous-dossiers');
   await click('#recursive');
-  await says('#slide-count', '5 image(s)', 'sous-dossiers rétablis');
+  await says('#slide-count', '5 images', 'sous-dossiers rétablis');
   await click('#delay [data-value="3"]');
   await click('#start');
   await appears('#slideshow', 'diaporama lancé');
@@ -411,8 +414,8 @@ try {
   await shot('diaporama');
   await click('#slide-full');
   await appears('.is-idle #slideshow.is-full', 'Capsule masquée');
-  await until('return getComputedStyle(document.querySelector("#capsule")).visibility === "hidden"', 'Capsule effacée');
-  check('Capsule masquée en plein écran', (await js('return getComputedStyle(document.querySelector("#capsule")).visibility')) === 'hidden');
+  await until('return getComputedStyle(document.querySelector("#capsule")).opacity === "0"', 'Capsule effacée');
+  check('Capsule masquée en plein écran', (await js('return getComputedStyle(document.querySelector("#capsule")).pointerEvents')) === 'none');
   await key('Escape');
   await click('#quit');
   await appears('[data-name="film.mp4"]', 'diaporama quitté');
@@ -644,7 +647,7 @@ try {
   await shot('deplacer');
   check('rien n’a bougé au conflit', existsSync(file('Retouche/photo.png')) && readFileSync(file('Cible/photo.png')).equals(png(30)));
   await click('#move-confirm');
-  await says('#banner', '1 fichier(s) déplacé(s)', 'déplacement');
+  await says('#banner', '1 fichier déplacé', 'déplacement');
   check('déplacé sous le nouveau nom, sans écraser', existsSync(file('Cible/photo 2.png')) && !existsSync(file('Retouche/photo.png')) && readFileSync(file('Cible/photo.png')).equals(png(30)));
   await appears('#delete', 'fiche après déplacement');
   await click('#delete');
@@ -668,14 +671,18 @@ try {
   await click('#add-confirm');
   await appears('[data-name="venu.png"]', 'fichier ajouté à l’album');
   check('déplacé dans l’album', existsSync(file('Retouche/venu.png')) && !existsSync(join(root, 'ailleurs', 'venu.png')));
+  // Une sélection annulée aussitôt rend la Capsule à la lecture en cours.
+  await js('document.querySelector("#select").click(); const wait = setInterval(() => { const cancel = document.querySelector("#select-cancel"); if (cancel) { clearInterval(wait); cancel.click(); } }, 5)');
+  await sleep(1200);
+  check('sélection annulée aussitôt', await js('return !document.querySelector("#selection") && !!document.querySelector("#player-toggle") && !!document.querySelector("#select")'));
   await click('#select');
   await click('[data-name="autre.png"]');
   await click('[data-name="venu.png"]');
-  check('deux sélectionnés', (await text('#selection')).includes('2 fichier(s)'), await text('#selection'));
+  check('deux sélectionnés', (await text('#selection')).includes('2 fichiers'), await text('#selection'));
   await shot('selection');
   await click('#select-delete');
   await click('#trash-file');
-  await says('#banner', '2 fichier(s) envoyé(s)', 'suppression groupée');
+  await says('#banner', '2 fichiers envoyés', 'suppression groupée');
   check('les deux dans la Corbeille', ['autre.png', 'venu.png'].every((name) => existsSync(join(root, 'corbeille', name))));
   check('aucun balisage ni erreur dans les nouveaux écrans', (await js('return errors.length')) === 0, await js('return errors.join(" | ")'));
   await close();
@@ -714,7 +721,7 @@ try {
   await close().catch(() => {});
   await sleep(1000);
   await open();
-  check('base neuve au démarrage suivant', (await text('#view')).includes('3 actif(s) sur 3'), await text('#view'));
+  check('base neuve au démarrage suivant', (await text('#view')).includes('3 actifs sur 3'), await text('#view'));
   await close();
 } catch (error) {
   check('déroulement', false, error.message);

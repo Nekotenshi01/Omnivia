@@ -3,7 +3,9 @@ import { el, icon } from '../components/dom.js';
 import { cover } from '../components/dock.js';
 import { clock, control } from '../components/player.js';
 import { empty } from '../components/states.js';
-import { t } from '../i18n.js';
+import { named, t } from '../i18n.js';
+import { once } from '../components/dialog.js';
+import { badge } from '../components/states.js';
 
 const TABS = ['songs', 'playlists', 'now'];
 let tab = 'songs';
@@ -12,6 +14,8 @@ let selected = null;
 // Piste dont on choisit la playlist, et champ de renommage ouvert.
 let adding = null;
 let renaming = false;
+// Nom de playlist en cours de saisie : un changement de morceau ne l’efface pas.
+let draft = '';
 // Redessine la vue ouverte quand l’analyse change ce qu’elle montre.
 let redraw = null;
 let revision = null;
@@ -23,15 +27,19 @@ export function showTab(name) {
 
 const line = (context, song, index, actions, { current = false, onPlay, name } = {}) => el(
   'li',
-  { class: current ? 'song is-current' : 'song', 'data-name': song?.title ?? name, ondblclick: onPlay },
+  { class: current ? 'song is-current' : 'song', 'data-name': song?.title ?? name, ondblclick: ({ target }) => { if (!target.closest('button')) onPlay?.(); } },
   cover(context, song),
   el('b', {}, song?.title ?? name),
-  el('span', { class: 'meta artist' }, song ? [song.artist, song.album].filter(Boolean).join(' · ') : t('playlist.missing')),
+  song ? el('span', { class: 'meta artist' }, [song.artist, song.album].filter(Boolean).join(' · ')) : el('span', { class: 'missing' }, badge('error', t('playlist.missing'))),
   el('span', { class: 'meta time' }, song?.duration_ms ? clock(song.duration_ms / 1000) : ''),
-  el('span', { class: 'actions' }, ...actions),
+  el('span', { class: 'actions' }, ...actions.map((action) => {
+    // Le nom dit de quelle piste il s’agit ; l’infobulle reste courte.
+    action.setAttribute('aria-label', named(action.dataset.tip, song?.title ?? name));
+    return action;
+  })),
 );
 
-const button = (id, iconName, label, onclick, kind = '') => el('button', { type: 'button', class: `btn ${kind}`.trim(), id, onclick }, icon(iconName), label);
+const button = (id, iconName, label, onclick, kind = '') => el('button', { type: 'button', class: `btn ${kind}`.trim(), id, onclick: once(async () => onclick()) }, icon(iconName), label);
 
 function render(context) {
   const host = el('div', { class: 'stack' });
@@ -41,12 +49,22 @@ function render(context) {
   // Le panneau des modes suit le lecteur ; un seul à la fois.
   let stopModes = null;
 
-  const tabs = el('div', { class: 'tabs', role: 'tablist' },
+  const tabs = el('div', { class: 'tabs', role: 'tablist', 'aria-label': t('nav.music') },
     ...TABS.map((name) => el('button', {
       type: 'button', class: name === tab ? 'tab is-active' : 'tab', role: 'tab', id: `tab-${name}`, 'data-view': name, tabIndex: name === tab ? 0 : -1, 'aria-selected': String(name === tab),
       onclick: () => { tab = name; adding = null; renaming = false; context.rerender(); },
     }, t(`music.tab.${name}`))),
     el('i', { class: 'tab-indicator' }));
+  // Les flèches changent d’onglet et de contenu ; le design system seul ne changerait que l’onglet.
+  tabs.addEventListener('keydown', (event) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const next = TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length];
+    document.getElementById(`tab-${next}`).focus();
+    document.getElementById(`tab-${next}`).click();
+  });
   host.append(tabs, body);
   context.header({ actions: [] });
 
@@ -89,12 +107,12 @@ function render(context) {
     });
     body.replaceChildren(
       el('ul', { class: 'songs', id: 'songs' }, ...page.items.flatMap((song, index) => {
-        const start = () => play({ ids, start: index });
+        const start = once(async () => play({ ids, start: index }));
         const row = line(context, song, index, [
           control(`play-${song.id}`, 'play', t('viewer.play'), start),
           control(`add-${song.id}`, 'plus', t('playlist.addTo'), () => { adding = adding === song.id ? null : song.id; songs(); }),
           control(`sheet-${song.id}`, 'info', t('media.information'), () => context.openMedia(song.id)),
-        ], { current: song.id === current, onPlay: start });
+        ], { current: song.id === current, onPlay: () => play({ ids, start: index }) });
         return adding === song.id ? [row, choices(song)] : [row];
       })),
       page.items.length < page.total && el('div', { class: 'actions' },
@@ -109,15 +127,15 @@ function render(context) {
     selected = list?.id ?? null;
     const lines = list ? await read('get_playlist', { id: list.id }) : [];
     if (!lines || mine !== ticket) return;
-    const name = el('input', { type: 'text', id: 'playlist-name', maxLength: 100, 'aria-label': t('playlist.newName'), placeholder: t('playlist.newName') });
-    const create = el('form', { class: 'add-row', onsubmit: async (event) => {
-      event.preventDefault();
+    const name = el('input', { type: 'text', id: 'playlist-name', maxLength: 100, 'aria-label': t('playlist.newName'), placeholder: t('playlist.newName'), value: draft, oninput: () => { draft = name.value; } });
+    const create = el('form', { class: 'add-row', onsubmit: once(async () => {
       const id = await call('create_playlist', { name: name.value });
       if (id === undefined) return;
+      draft = '';
       selected = id;
       renaming = false;
       playlists();
-    } }, el('label', { class: 'field' }, el('span', {}, t('playlist.new')), name), el('button', { type: 'submit', class: 'btn', id: 'create' }, t('playlist.create')));
+    }) }, el('label', { class: 'field' }, el('span', {}, t('playlist.new')), name), el('button', { type: 'submit', class: 'btn', id: 'create' }, t('playlist.create')));
     const chooser = el('section', { class: 'stack' },
       lists.length > 0 && el('ul', { class: 'playlist-list', id: 'playlists' }, ...lists.map((l) => el('li', {}, el('button', {
         type: 'button', class: 'pick', 'data-playlist': l.name, 'aria-pressed': String(l.id === selected),
@@ -137,12 +155,11 @@ function render(context) {
     };
     const newName = el('input', { type: 'text', id: 'rename-to', maxLength: 100, value: list.name, 'aria-label': t('playlist.newName') });
     const header = renaming
-      ? el('form', { class: 'add-row', onsubmit: async (event) => {
-        event.preventDefault();
+      ? el('form', { class: 'add-row', onsubmit: once(async () => {
         if (await call('rename_playlist', { id: list.id, name: newName.value }) === undefined) return;
         renaming = false;
         playlists();
-      } }, el('label', { class: 'field' }, el('span', {}, t('playlist.newName')), newName),
+      }) }, el('label', { class: 'field' }, el('span', {}, t('playlist.newName')), newName),
       el('button', { type: 'submit', class: 'btn primary', id: 'rename-save' }, t('playlist.save')),
       el('button', { type: 'button', class: 'btn ghost', onclick: () => { renaming = false; playlists(); } }, t('action.cancel')))
       : el('div', { class: 'now' },
@@ -151,7 +168,7 @@ function render(context) {
           el('div', { id: 'playlist-title' }, el('h2', {}, list.name), el('p', { class: 'meta' }, t('music.count', { count: list.count }))),
           el('div', { class: 'actions' },
             Object.assign(button('play-playlist', 'play', t('viewer.play'), () => playFrom(null), 'primary'), { disabled: !lines.some((l) => l.song) }),
-            button('rename', 'edit', t('playlist.rename'), () => { renaming = true; playlists(); }),
+            button('rename', 'edit', t('playlist.rename'), async () => { renaming = true; await playlists(); document.getElementById('rename-to')?.focus(); }),
             button('delete', 'trash', t('playlist.delete'), () => context.actions.confirm({
               title: t('playlist.deleteTitle'),
               text: t('playlist.deleteText', { name: list.name }),

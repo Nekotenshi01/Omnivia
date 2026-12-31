@@ -273,7 +273,7 @@ Versions et licences lues sur crates.io le 30/12/2026 avec `cargo info`. Elles s
 - Corbeille : `IFileOperation` via `windows` de préférence à la crate `trash` (5.4.2), pour contrôler le refus quand la Corbeille est indisponible.
 - **Prérequis** : runtime WebView2 ; extensions Windows pour certains formats (HEIC, HEVC, à vérifier sur machine cible).
 - **Construction** : Rust 1.92 ou plus récent, outils MSVC, Windows SDK ; installateur Inno Setup 7 (étape 12 ; NSIS, prévu au départ, ne suivait pas le design system).
-- Police Inter embarquée (aucun chargement distant) avec son avis de licence.
+- Police Hanken Grotesk (Inter jusqu’à la version 1.0.0) embarquée (aucun chargement distant) avec son avis de licence.
 - **Limite de cet environnement** : il est sous Linux. Tout ce qui touche à Windows sera NON VÉRIFIÉ sans machine Windows ou intégration continue Windows (Q8).
 
 ---

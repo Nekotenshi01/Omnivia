@@ -1,5 +1,9 @@
 /* Mise en page propre à Omnivia, chargée après components.css. La seule couleur écrite ici est l’accent. */
 :root { --accent: #0037ff; }
+/* ds-pending: accent-strong, nouvelle valeur à valider par le propriétaire. L’accent d’encre vise un contraste de 3 sur les cartes ; un texte, ou un tracé posé sur un relief, en demande plus. */
+:root { --accent-strong: color-mix(in srgb, var(--accent-ink) 70%, var(--text-primary)); }
+:is(.capsule, .nav-item.is-active, .song.is-current, .btn[aria-pressed=true]) { --accent-ink: var(--accent-strong); }
+#title:focus { outline: 0; }
 
 /* ---------- En-tête, bandeau et défilement ---------- */
 .pane .stack { align-content: start; }
@@ -11,12 +15,19 @@
 .page-title h1 { overflow-wrap: anywhere; }
 .page-title p { margin-top: var(--space-4); overflow-wrap: anywhere; }
 #header-back:empty, #header-actions:empty { display: none; }
-#banner:not(:empty) { margin-bottom: var(--gap-card); }
+/* Le message reste visible, même en bas d’une longue page. */
+#banner:not(:empty) { position: sticky; top: 0; z-index: var(--z-viewer); margin-bottom: var(--gap-card); border-radius: var(--radius-md); background: var(--surface-pane); }
+#banner:not(:empty) > .alert { max-height: 30vh; overflow: auto; }
+.zone .pane:has(> #banner:not(:empty)) { scroll-padding-top: calc(var(--space-56) * 2); }
+#banner:not(:empty)::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--space-40); background: var(--surface-pane); }
+/* Un élément atteint au clavier ne reste pas sous la Capsule. */
+.zone:has(> .capsule) .pane { scroll-padding: var(--space-16) 0 var(--capsule-space); }
+.btn[aria-busy=true] { opacity: .38; }
 .pane p, .pane li, .modal p { overflow-wrap: anywhere; }
 #banner .actions { margin-top: var(--space-12); }
 [data-nav=rail] .sidebar-footer { display: grid; justify-items: center; }
 /* Une fenêtre basse fait défiler le rail : sa barre ne doit pas rogner les libellés. */
-[data-nav=rail] .sidebar-scroll { overflow: auto; scrollbar-width: none; }
+[data-nav=rail] .sidebar-scroll { overflow: auto; scrollbar-width: none; padding: var(--space-4); margin: 0 calc(var(--space-4) * -1); }
 [data-nav=rail] .sidebar-scroll::-webkit-scrollbar { display: none; }
 h3 { font-size: var(--fs-body); font-weight: var(--fw-section); }
 .section-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); }
@@ -36,13 +47,17 @@ h3 { font-size: var(--fs-body); font-weight: var(--fw-section); }
 .add-row .field { flex: 1; min-width: calc(var(--space-40) * 4); }
 .field textarea { min-height: calc(var(--space-24) * 4); }
 .field input:disabled, .field textarea:disabled { opacity: .38; }
-details summary { cursor: pointer; padding: var(--space-8) 0; }
+details summary { display: flex; align-items: center; gap: var(--space-8); cursor: pointer; padding: var(--space-8) 0; }
+details summary .icon { width: var(--space-16); height: var(--space-16); color: var(--text-secondary); transition: transform var(--dur-hover); }
+details[open] summary .icon { transform: rotate(90deg); }
+#problems .icon { color: var(--state-warning); }
 /* ds-adapt: jauge native, pour l’avancement inconnu et les lecteurs d’écran. */
 progress.meter { appearance: none; width: 100%; border: 0; accent-color: var(--accent-ink); }
 progress.meter::-webkit-progress-bar { background: transparent; }
 progress.meter::-webkit-progress-value { border-radius: var(--radius-pill); background: var(--accent-ink); }
 #confirm-text { white-space: pre-line; max-height: 50vh; overflow: auto; }
 .modal { max-height: 100%; overflow: auto; }
+.modal h2, .preview h2 { overflow-wrap: anywhere; }
 
 /* ---------- Accueil ---------- */
 .tile .count { font-size: var(--fs-title); font-weight: var(--fw-title); letter-spacing: var(--ls-title); line-height: var(--lh-title); font-variant-numeric: tabular-nums; }
@@ -100,17 +115,20 @@ progress.meter::-webkit-progress-value { border-radius: var(--radius-pill); back
 .video-bar { display: flex; align-items: center; gap: var(--space-12); }
 .video-bar input.volume { max-width: calc(var(--space-24) * 5); }
 .frame.is-full { position: fixed; inset: 0; z-index: var(--z-viewer); gap: 0; background: var(--surface-window); }
-.frame.is-full .frame-body { grid-template-columns: minmax(0, 1fr); }
+.frame.is-full .frame-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.frame.is-full .toolbar hr:has(+ #music-toggle[hidden]) { display: none; }
 .frame.is-full aside { display: none; }
 .frame.is-full .stage { border-radius: 0; }
-.frame.is-full .frame-top { display: none; }
+.frame.is-full .frame-top { position: absolute; z-index: var(--z-item); top: var(--space-16); left: 50%; transform: translateX(-50%); }
+.frame.is-full :is(#open-album, #toggle-info, #music-toggle[hidden]) { display: none; }
 .frame.is-full .video-bar { position: absolute; z-index: var(--z-item); left: 50%; bottom: var(--capsule-space); transform: translateX(-50%); width: min(var(--capsule-w), calc(100% - var(--space-40))); padding: var(--space-8) var(--space-18); border-radius: var(--radius-pill); background: var(--surface-card); }
 body.has-full .sidebar { display: none; }
 body.has-full .app { grid-template-columns: minmax(0, 1fr); }
 /* En plein écran, les commandes s’effacent quand la souris ne bouge plus ; le clavier les ramène. */
-.capsule, .video-bar { transition: opacity var(--dur-slide), visibility var(--dur-slide); }
+.capsule, .video-bar, .frame-top { transition: opacity var(--dur-slide); }
 body.is-idle { cursor: none; }
-body.is-idle .capsule, body.is-idle .video-bar { opacity: 0; visibility: hidden; }
+/* Effacées mais toujours là : le clavier garde sa place. */
+body.is-idle :is(.capsule, .video-bar, .frame-top) { opacity: 0; pointer-events: none; }
 
 /* ---------- La Capsule : contenu propre à Omnivia ---------- */
 /* ds-adapt: pochette ronde et progression du morceau dans la Capsule. */
@@ -130,7 +148,7 @@ body.is-idle .capsule, body.is-idle .video-bar { opacity: 0; visibility: hidden;
 .song:hover { background: var(--surface-card); }
 .song b, .song .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .song b { font-weight: var(--fw-medium); }
-.song .time { font-variant-numeric: tabular-nums; }
+.song .time { min-width: var(--space-28); font-variant-numeric: tabular-nums; }
 .song.is-current :is(b, .time) { color: var(--accent-ink); }
 .choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); padding: var(--pad-group); border-radius: var(--radius-md); background: var(--surface-card); }
 .now { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-32); }
@@ -154,7 +172,7 @@ input.volume[type=range] { width: calc(var(--space-24) * 6); }
 /* ---------- Fiche, doublons ---------- */
 .sheet-columns { display: grid; gap: var(--gap-columns); align-items: start; }
 .sheet-columns > * { min-width: 0; }
-.preview { display: grid; gap: var(--gap-card); }
+.preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-card); }
 .preview .thumb { aspect-ratio: auto; height: 46vh; }
 .preview .thumb img { object-fit: contain; }
 @media (min-width: 1180px) {
@@ -163,6 +181,7 @@ input.volume[type=range] { width: calc(var(--space-24) * 6); }
 }
 .duplicate.card { grid-template-columns: calc(var(--space-56) * 4) minmax(0, 1fr); gap: var(--gap-columns); }
 .duplicate > .stack { min-width: 0; }
+.duplicate .thumb { background: var(--surface-card-nested); }
 
 /* ---------- Retouche et impression : plan de travail et réglages ---------- */
 /* ds-adapt: atelier en deux colonnes, l’aperçu reste visible pendant les réglages. */
@@ -184,9 +203,16 @@ input.volume[type=range] { width: calc(var(--space-24) * 6); }
 .sheet-area img { position: absolute; max-width: none; }
 
 /* ---------- Boîtes de dialogue ---------- */
-.folders { list-style: none; padding: 0; display: grid; gap: var(--space-2); max-height: 40vh; overflow: auto; }
+.folders { list-style: none; padding: var(--space-4); display: grid; gap: var(--space-2); max-height: 40vh; overflow: auto; }
 
 /* ---------- Compact et très grand écran ---------- */
+/* ds-adapt: fenêtre basse, le rail se resserre pour montrer ses dix entrées. */
+@media (max-height: 800px) { [data-nav=rail] .sidebar .nav-item { height: calc(var(--space-24) * 2); gap: var(--space-2); } }
+@media (max-height: 660px) {
+  [data-nav=rail] .sidebar .nav-item { height: calc(var(--space-12) * 3); }
+  [data-nav=rail] .nav-item span { display: none; }
+}
+@media (min-width: 721px) { .narrow-only { display: none !important; } }
 @media (max-width: 980px) {
   .workshop, .playlists { grid-template-columns: minmax(0, 1fr); }
   .workshop-main { position: static; }
@@ -195,8 +221,12 @@ input.volume[type=range] { width: calc(var(--space-24) * 6); }
 @media (max-width: 720px) {
   .media-grid { grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--space-40) * 4), 100%), 1fr)); gap: var(--space-12); }
   .duplicate.card { grid-template-columns: minmax(0, 1fr); }
+  .duplicate .thumb { aspect-ratio: 16 / 9; width: 100%; max-height: calc(var(--space-56) * 3); }
+  .capsule[data-role=idle] .meta { display: none; }
+  #open-album span { display: none; }
   .song { grid-template-columns: auto minmax(0, 1fr) auto; }
   .song > .artist, .song > .time { display: none; }
+  .song > .missing { grid-column: 2 / -1; grid-row: 2; }
   .pane.is-immersive { padding: var(--space-12) var(--space-12) 0; }
 }
 @media (min-width: 1700px) {

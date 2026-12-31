@@ -5,7 +5,7 @@ import { createSelection } from '../components/selection.js';
 import { date, size } from '../components/format.js';
 import { empty } from '../components/states.js';
 import { ICONS, tile } from '../components/tiles.js';
-import { t } from '../i18n.js';
+import { named, t } from '../i18n.js';
 
 let folder = null;
 let pages = 1;
@@ -29,7 +29,7 @@ async function add(context) {
         closeDialog();
         const result = await context.actions.call('import_files', { folder: target });
         if (!result) return;
-        const failures = result.failed.map((f) => `${f.name} : ${t(`error.${f.code}`)}`);
+        const failures = result.failed.map((f) => named(f.name, t(`error.${f.code}`)));
         const done = t('files.moved', { count: result.done });
         if (failures.length) context.actions.warn([done, ...failures].join(' '));
         else context.actions.notify(done);
@@ -62,7 +62,14 @@ async function load(context) {
   // La vue a changé pendant la réponse.
   if (target !== host) return;
   // Le dossier ouvert n’existe plus ou ne contient plus de média.
-  if (folder !== null && !album.trail.length) { open(context, null); return; }
+  if (folder !== null && !album.trail.length) {
+    if (!context.isCurrent()) return;
+    // Un compte rendu affiché survit au changement d’écran.
+    const messages = [...document.getElementById('banner').childNodes];
+    open(context, null);
+    document.getElementById('banner').replaceChildren(...messages);
+    return;
+  }
   const signature = JSON.stringify(album);
   if (signature === shown) return;
   shown = signature;

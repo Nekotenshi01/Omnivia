@@ -27,13 +27,24 @@ export function createDock(capsule, context, { isFree, onQueue }) {
   let shape = '';
   let dragging = false;
   let listeners = [];
+  // Une réponse demandée avant le dernier geste est périmée.
+  let sent = 0;
+  let revision = null;
 
   const command = async (action, value) => {
+    sent += 1;
     const next = await context().actions.call('player_command', { action, value });
+    sent += 1;
     if (next) apply(next);
   };
+  let starting = false;
   const playAll = async () => {
+    if (starting) return;
+    starting = true;
+    sent += 1;
     const next = await context().actions.call('play_songs', { ids: null, start: 0, shuffle: null });
+    starting = false;
+    sent += 1;
     if (next) apply(next);
   };
 
@@ -90,13 +101,23 @@ export function createDock(capsule, context, { isFree, onQueue }) {
       'seek:input': () => { dragging = true; },
       'seek:change': ({ target }) => {
         dragging = false;
-        command('seek', Math.round((Number(target.value) / 1000) * state.duration_ms));
+        seekTo(target);
       },
     });
   }
 
+  /** Pose l’avancement du morceau sur un curseur. */
+  function follow(range) {
+    range.value = state.duration_ms ? String(Math.round((state.position_ms / state.duration_ms) * 1000)) : '0';
+    range.setAttribute('aria-valuetext', t('viewer.elapsed', { time: clock(state.position_ms / 1000), total: clock(state.duration_ms / 1000) }));
+  }
+  const seekTo = (range) => command('seek', Math.round((Number(range.value) / 1000) * state.duration_ms));
+
   /** Redessine seulement si quelque chose a changé ; l’avancement est posé sur place. */
   function draw(force = false) {
+    // Une pochette ajoutée depuis se redemande après une analyse.
+    const analyzed = context().index?.status.revision;
+    if (analyzed !== revision) { revision = analyzed; missing.clear(); }
     if (!isFree()) { shape = ''; return; }
     const track = state?.track;
     const signature = JSON.stringify([state?.state, track?.id, track?.title, track?.modified, state?.shuffle, document.documentElement.lang, track ? 0 : context().index?.summary.audios]);
@@ -109,7 +130,7 @@ export function createDock(capsule, context, { isFree, onQueue }) {
     const time = document.getElementById('dock-time');
     const progress = document.getElementById('seek');
     time.textContent = clock(state.position_ms / 1000);
-    if (!dragging) progress.value = state.duration_ms ? String(Math.round((state.position_ms / state.duration_ms) * 1000)) : '0';
+    if (!dragging) follow(progress);
   }
 
   function apply(next) {
@@ -123,8 +144,10 @@ export function createDock(capsule, context, { isFree, onQueue }) {
   }
 
   async function poll() {
+    const at = sent;
     try {
-      apply(await context().invoke('get_player'));
+      const next = await context().invoke('get_player');
+      if (at === sent) apply(next);
     } catch (code) {
       // La prochaine interrogation réessaie.
     }
@@ -137,6 +160,15 @@ export function createDock(capsule, context, { isFree, onQueue }) {
     const again = control('repeat', 'repeat', '', () => command('repeat', (REPEATS.indexOf(state.repeat) + 1) % 3));
     const label = el('span', { class: 'meta', id: 'repeat-label' });
     const volume = el('input', { type: 'range', class: 'volume', id: 'volume', min: '0', max: '1', step: '0.05', 'aria-label': t('viewer.volume') });
+    // En fenêtre étroite, la Capsule n’a pas la place de ces trois commandes.
+    const previous = control('now-previous', 'prev', t('viewer.previous'), () => command('previous'));
+    const mix = control('now-shuffle', 'shuffle', t('slideshow.random'), () => command('shuffle', state.shuffle ? 0 : 1));
+    const elapsed = el('span', { class: 'meta' });
+    const seek = el('input', { type: 'range', id: 'now-seek', min: '0', max: '1000', 'aria-label': t('viewer.progress') });
+    [previous, mix].forEach((node) => node.classList.add('narrow-only'));
+    let seeking = false;
+    seek.addEventListener('input', () => { seeking = true; });
+    seek.addEventListener('change', () => { seeking = false; seekTo(seek); });
     let held = false;
     volume.addEventListener('input', () => { held = true; });
     volume.addEventListener('change', () => { held = false; command('volume', Number(volume.value)); });
@@ -148,12 +180,17 @@ export function createDock(capsule, context, { isFree, onQueue }) {
       again.setAttribute('aria-pressed', String(now.repeat !== 'off'));
       label.textContent = text;
       stop.disabled = now.state === 'stopped';
+      mix.setAttribute('aria-pressed', String(!!now.shuffle));
+      if (!seeking) follow(seek);
+      elapsed.textContent = clock(now.position_ms / 1000);
       if (!held) volume.value = String(now.volume);
+      volume.setAttribute('aria-valuetext', `${Math.round(Number(volume.value) * 100)} %`);
     };
     update(state);
     onLeave(api.watch(update));
     return el('div', { class: 'actions' },
-      el('div', { class: 'toolbar', role: 'toolbar', 'aria-label': t('player.controls') }, stop, again),
+      el('span', { class: 'volume-row narrow-only' }, elapsed, seek),
+      el('div', { class: 'toolbar', role: 'toolbar', 'aria-label': t('player.controls') }, previous, stop, again, mix),
       label,
       el('span', { class: 'volume-row' }, icon('volume'), volume));
   }

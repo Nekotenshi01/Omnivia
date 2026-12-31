@@ -4,7 +4,7 @@ import { mediaDate } from '../components/format.js';
 import { createSelection } from '../components/selection.js';
 import { empty } from '../components/states.js';
 import { ICONS, segmented, tile } from '../components/tiles.js';
-import { t } from '../i18n.js';
+import { named, t } from '../i18n.js';
 
 const KINDS = [['all', 'filter.all'], ['image', 'nav.images'], ['video', 'nav.videos'], ['audio', 'nav.music']];
 const TYPING_MS = 200;
@@ -31,7 +31,7 @@ function collection(id, iconName, { fetch, draw, top, selectable = true, actions
     if (signature === shown) return;
     shown = signature;
     const select = selection.sync(context, selectable && page.total > 0);
-    context.header({ ...(page.blank ? {} : { subtitle: t(`${id}.count`, { count: page.total }) }), actions: [...actions({ context, page, restart }), select] });
+    context.header({ subtitle: page.blank ? t(`${id}.subtitle`) : t(`${id}.count`, { count: page.total }), actions: [...actions({ context, page, restart }), select] });
     target.replaceChildren(...draw({ context, page, kind, selection, grid, more, restart }).filter(Boolean));
   }
 
@@ -133,7 +133,7 @@ export const search = collection('search', 'search', {
         el('ul', { class: 'list', id: 'album-hits' }, ...page.albums.map((album) => el('li', {},
           icon('folder'),
           el('span', { class: 'grow' }, album.name, el('small', {}, t('albums.count', { count: album.count }))),
-          el('button', { type: 'button', class: 'btn', 'aria-label': `${t('albums.open')} : ${album.name}`, onclick: () => context.openAlbum(album.id) }, t('albums.open')))))),
+          el('button', { type: 'button', class: 'btn', 'aria-label': named(t('albums.open'), album.name), onclick: () => context.openAlbum(album.id) }, t('albums.open')))))),
       page.total > 0 && list(view, t('search.files')),
     ];
   },

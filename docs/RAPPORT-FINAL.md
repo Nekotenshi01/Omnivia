@@ -139,6 +139,34 @@ muette, inventaire identique avant et après (dossiers, raccourcis, registre).
 Limites : le style de l'outil garde l'accent bleu de Windows (bouton principal, cases, champ
 actif), accepté par le propriétaire ; non essayé sur un PC neuf, avec un compte standard ni à une échelle d'affichage élevée.
 
+## Étape 13 : nouvelle interface (version 2.0.0)
+
+Tous les écrans suivent la signature visuelle version 3 : accent `#0037ff`, fond craie, densité aérée,
+menu en rail, Capsule flottante. Les fichiers du design system (`tokens.css`, `components.*`,
+`composites.*`, `fonts.css`) sont copiés sans modification ; ce qui est propre à Omnivia est dans
+`ui/app.css`. Le moteur ne change pas, sauf la couleur d’accentuation (libre, enregistrée `#rrggbb`) et
+une taille de vignette de plus (512).
+
+La Capsule a quatre rôles : lecture en cours, visionneuse, diaporama, sélection. Écarts avec la
+maquette : grille régulière groupée par mois (la liste ne donne pas les dimensions des images) et une
+seule couverture par album.
+
+| Contrôle (31/12/2026) | Résultat |
+|---|---|
+| `cargo test --workspace`, Windows (MSVC) | 93 réussis, 0 échec, 1 ignoré (essai de volume) |
+| `cargo clippy -D warnings`, `cargo fmt --check`, Windows | aucune alerte |
+| `smoke.mjs` sous WSL à 1240 × 820, 1920 × 1080 et 560 × 560 | 118 contrôles réussis à chaque taille |
+| `check_conformity.py` | 0 erreur, 0 avertissement |
+| Écrans avec des données inventées (Chrome), sombre et clair | 87 captures, aucun débordement |
+| Trois relectures (design, clavier et contrastes, code), puis contre-vérification | défauts bloquants et importants corrigés |
+| Installateur : variante séparée installée puis retirée en mode muet | réussi, aucun fichier restant |
+
+En attente du propriétaire : la couleur `--accent-strong` (`ds-pending` dans `ui/app.css`), et la Capsule
+de Retoucher et d'Imprimer, qui garde la musique au lieu du geste de l'écran.
+
+Non vérifié : la vraie interface sous Windows (WebView2), la mise à jour depuis une 1.0.0 installée,
+un vrai lecteur d'écran.
+
 ## Problèmes connus
 
 - Après une coupure pendant une copie, un fichier `.omnivia-tmp-…` peut rester un jour ; l'analyse

@@ -23,8 +23,11 @@ function build(context, host, info) {
   let current = null;
 
   const image = el('img', { alt: t('editor.preview'), id: 'edit-image', draggable: false });
-  const box = el('div', { class: 'crop-box', hidden: true });
-  const frame = el('div', { class: 'crop-frame', id: 'crop-frame' }, image, box);
+  const wait = loading();
+  const box = el('div', { class: 'crop-box', hidden: true, tabIndex: 0, role: 'group', 'aria-label': t('editor.cropBox') });
+  const frame = el('div', { class: 'crop-frame', id: 'crop-frame', hidden: true }, image, box);
+  // Sans aperçu, le navigateur montrerait une image cassée.
+  image.addEventListener('load', () => { wait.remove(); frame.hidden = false; }, { once: true });
 
   const load = async (settings) => {
     const bytes = await context.invoke('edit_preview', { id, edit: settings });
@@ -45,6 +48,7 @@ function build(context, host, info) {
         frame.dataset.shown = String(mine);
       } catch (code) {
         context.actions.warn(t(`error.${code}`));
+        if (frame.hidden) wait.replaceChildren(icon('image'), el('p', {}, t(`error.${code}`)));
       }
     }, DELAY_MS);
   };
@@ -137,6 +141,31 @@ function build(context, host, info) {
     if (!ratio) ratios.mark('free');
     drawCrop();
   });
+  // Au clavier : flèches pour déplacer le cadre, Maj et flèches pour changer sa taille.
+  box.addEventListener('keydown', (event) => {
+    const step = { ArrowLeft: [-0.02, 0], ArrowRight: [0.02, 0], ArrowUp: [0, -0.02], ArrowDown: [0, 0.02] }[event.key];
+    if (!step || !edit.crop) return;
+    event.preventDefault();
+    let { x, y, width: w, height: h } = edit.crop;
+    if (event.shiftKey) {
+      const [iw, ih] = turned();
+      const limit = (value, room) => Math.min(room, Math.max(0.05, value));
+      if (ratio) {
+        const perWidth = iw / (ratio * ih);
+        w = Math.min(limit(w + step[0] + step[1], 1 - x), (1 - y) / perWidth);
+        h = w * perWidth;
+      } else {
+        w = limit(w + step[0], 1 - x);
+        h = limit(h + step[1], 1 - y);
+      }
+      edit.resize = null;
+    } else {
+      x = Math.min(1 - w, Math.max(0, x + step[0]));
+      y = Math.min(1 - h, Math.max(0, y + step[1]));
+    }
+    edit.crop = { x, y, width: w, height: h };
+    drawCrop();
+  });
   ['pointerup', 'pointercancel'].forEach((name) => frame.addEventListener(name, () => { drag = null; }));
 
   const shape = (change) => {
@@ -209,7 +238,7 @@ function build(context, host, info) {
         control('flip-v', 'flip-v', t('editor.flipVertical'), () => shape(() => { edit.flip_vertical = !edit.flip_vertical; })),
         el('hr'),
         control('reset', 'reset', t('editor.reset'), reset)),
-      el('div', { class: 'crop-area' }, frame),
+      el('div', { class: 'crop-area' }, wait, frame),
       el('div', { class: 'actions' }, compare)),
     el('div', { class: 'stack' },
       card(t('editor.crop'), el('div', { class: 'crop-ratios' }, ratios), el('p', { class: 'meta' }, t('editor.cropHelp'))),

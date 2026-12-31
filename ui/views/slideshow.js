@@ -62,6 +62,10 @@ function running(context) {
     clearTimeout(timer);
     if (playing && !done) timer = setTimeout(() => go(1), choice.delay * 1000);
   };
+  // La musique accompagne souvent un diaporama : elle se coupe d’ici.
+  const sound = () => { const player = context.player?.state; return player?.track && player.state !== 'stopped' ? player.state : null; };
+  let heard = sound();
+  if (context.player) context.onLeave(context.player.watch(() => { if (heard !== sound()) { heard = sound(); showCapsule(); } }));
   function showCapsule() {
     context.capsule('slideshow', {
       context: [
@@ -76,10 +80,11 @@ function running(context) {
         command('slide-next', 'right', t('viewer.next')),
       ],
       tools: [
+        ...(sound() ? [command('slide-music', 'music', t('viewer.music'), { pressed: sound() === 'playing' })] : []),
         command('slide-random', 'shuffle', t('slideshow.random'), { pressed: random }),
         command('slide-full', 'full', t('viewer.fullscreen'), { pressed: isFullscreen(), optional: true }),
       ],
-    }, { quit, 'slide-previous': () => go(-1), 'slide-pause': toggle, 'slide-next': () => go(1), 'slide-random': mix, 'slide-full': fullscreen });
+    }, { quit, 'slide-music': () => context.player.command('toggle'), 'slide-previous': () => go(-1), 'slide-pause': toggle, 'slide-next': () => go(1), 'slide-random': mix, 'slide-full': fullscreen });
   }
   function show() {
     const slide = list[at];

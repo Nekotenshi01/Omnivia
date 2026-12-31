@@ -13,13 +13,30 @@ pub enum Theme {
 /// Couleur d’accent, écrite `#rrggbb`. Une valeur illisible revient au défaut
 /// sans faire perdre les autres réglages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(from = "String", into = "String")]
+#[serde(from = "Written", into = "String")]
 pub struct Accent(u32);
 
 impl Default for Accent {
     /// Celui de `ui/app.css`.
     fn default() -> Self {
         Self(0x0037ff)
+    }
+}
+
+/// Ce que la base contient : un texte, ou n’importe quoi d’autre si elle est abîmée.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Written {
+    Text(String),
+    Other(serde::de::IgnoredAny),
+}
+
+impl From<Written> for Accent {
+    fn from(written: Written) -> Self {
+        match written {
+            Written::Text(text) => text.into(),
+            Written::Other(_) => Self::default(),
+        }
     }
 }
 
@@ -86,8 +103,18 @@ mod tests {
 
     #[test]
     fn accent_illisible_remis_au_defaut_sans_perdre_le_reste() {
-        for wrong in ["", "0037ff", "#12345", "#12345g", "#+12345", "red"] {
-            let json = format!(r#"{{"theme":"light","accent":"{wrong}"}}"#);
+        for wrong in [
+            r#""""#,
+            r#""0037ff""#,
+            r##""#12345""##,
+            r##""#12345g""##,
+            r##""#+12345""##,
+            r#""red""#,
+            "null",
+            "12",
+            "{}",
+        ] {
+            let json = format!(r#"{{"theme":"light","accent":{wrong}}}"#);
             let settings: Settings = serde_json::from_str(&json).expect("réglages");
             assert_eq!(settings.accent, Accent::default(), "{wrong}");
             assert_eq!(settings.theme, Theme::Light);

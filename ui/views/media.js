@@ -4,8 +4,9 @@ import { favoriteButton } from '../components/favorite.js';
 import { mediaDate, size } from '../components/format.js';
 import { banner, empty, loading } from '../components/states.js';
 import { ICONS, picture } from '../components/tiles.js';
-import { t } from '../i18n.js';
+import { named, t } from '../i18n.js';
 import { confirmEverywhere, confirmLocation } from './trash.js';
+import { once } from '../components/dialog.js';
 import { deleteDialog, moveDialog, shareDialog } from '../components/files.js';
 
 const FIELDS = ['title', 'author', 'description', 'comment', 'date'];
@@ -113,12 +114,12 @@ function content(context, { detail, favorite, file, file_error: fileError, at_ro
   el('button', { type: 'submit', class: 'btn' }, t('media.rename')));
 
   const current = detail.locations.find((l) => l.id === detail.id);
-  const gone = (id) => () => (id === detail.id ? context.closeMedia() : reload());
+  const gone = (id) => () => { if (context.isCurrent()) return id === detail.id ? context.closeMedia() : reload(); return null; };
   const locationRow = (location, removable) => el('li', {},
     icon('folder'),
     el('span', { class: 'grow' }, location.path,
       location.same_physical_file && el('small', {}, t('media.samePhysical'))),
-    removable && el('button', { type: 'button', class: 'btn ghost icon-only', 'data-tip': t('media.trash'), 'aria-label': `${t('media.trash')} : ${location.path}`, onclick: () => confirmLocation(context, location, gone(location.id)) }, icon('trash')));
+    removable && el('button', { type: 'button', class: 'btn ghost icon-only', 'data-tip': t('media.trash'), 'aria-label': named(t('media.trash'), location.path), onclick: () => confirmLocation(context, location, gone(location.id)) }, icon('trash')));
 
   const facts = [
     size(detail.size),
@@ -128,7 +129,7 @@ function content(context, { detail, favorite, file, file_error: fileError, at_ro
   ].filter(Boolean).join(' · ');
 
   // Retouche, partage, impression et gestion du fichier.
-  const action = (id, iconName, label, onclick, kind = '') => el('button', { type: 'button', class: `btn ${kind}`.trim(), id, onclick }, icon(iconName), label);
+  const action = (id, iconName, label, onclick, kind = '') => el('button', { type: 'button', class: `btn ${kind}`.trim(), id, onclick: once(async () => onclick()) }, icon(iconName), label);
   const image = detail.media === 'image';
   const toolbar = el('div', { class: 'actions', id: 'file-actions' },
     favoriteButton(context, detail.id, favorite),
@@ -139,7 +140,7 @@ function content(context, { detail, favorite, file, file_error: fileError, at_ro
     action('delete', 'trash', t('files.delete'), () => deleteDialog(context, [detail.id], { name: detail.name, atRoot, rootPath }, async (result) => {
       if (!result.done) return;
       // Retiré de l’album : la fiche reste ; à la Corbeille : on la quitte.
-      try { await context.invoke('get_media', { id: detail.id }); await reload(); } catch (code) { context.closeMedia(); }
+      try { await context.invoke('get_media', { id: detail.id }); await reload(); } catch (code) { if (context.isCurrent()) context.closeMedia(); }
     })));
 
   const [preview, ...cards] = [
@@ -178,13 +179,13 @@ function content(context, { detail, favorite, file, file_error: fileError, at_ro
     card(t('media.locations', { count: detail.locations.length }),
       el('p', { class: 'meta' }, t(detail.locations.length > 1 ? 'media.sameContent' : 'media.singleCopy')),
       el('ul', { class: 'list', id: 'locations' }, ...detail.locations.map((l) => locationRow(l, detail.locations.length > 1))),
-      el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn danger', id: 'trash-all', onclick: () => confirmEverywhere(context, detail.id, detail.locations, context.closeMedia) }, t('media.trashAll'))),
+      el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn danger', id: 'trash-all', onclick: () => confirmEverywhere(context, detail.id, detail.locations, () => { if (context.isCurrent()) context.closeMedia(); }) }, t('media.trashAll'))),
       detail.homonyms.length > 0 && el('h3', {}, t('media.homonyms')),
       detail.homonyms.length > 0 && el('ul', { class: 'list' }, ...detail.homonyms.map((l) => locationRow(l, false)))),
     card(t('media.fileMetadata'),
       file.tags.length
         ? el('div', {}, ...GROUPS.filter((group) => file.tags.some((tag) => tag.group === group)).map((group) => el('details', { 'data-group': group },
-          el('summary', {}, t(`group.${group}`)),
+          el('summary', {}, icon('right'), t(`group.${group}`)),
           el('ul', { class: 'list' }, ...file.tags.filter((tag) => tag.group === group).map((tag) => el('li', {},
             el('span', { class: 'grow' }, tag.name, el('small', {}, tag.value))))))))
         : el('p', { class: 'meta' }, t('media.noMetadata'))),

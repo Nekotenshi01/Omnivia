@@ -1,7 +1,7 @@
 # Omnivia : notes pour Claude
 
 Application Windows 11 de gestion de photos, vidéos et musiques (Rust, Tauri 2, interface
-HTML/CSS/JS sans cadriciel). Version 1.0.0 : étapes 01 à 12 faites. État détaillé, problèmes connus et
+HTML/CSS/JS sans cadriciel). Version 2.0.0 : étapes 01 à 13 faites. État détaillé, problèmes connus et
 suite proposée : `docs/RAPPORT-FINAL.md`.
 
 ## Façon de travailler voulue par le propriétaire

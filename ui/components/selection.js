@@ -64,6 +64,7 @@ export function createSelection(redraw) {
         return null;
       }
       active = false;
+      chosen.clear();
       context.releaseCapsule();
       return available && el('button', { type: 'button', class: 'btn', id: 'select', onclick: () => { active = true; redraw(); } }, icon('check'), t('files.select'));
     },

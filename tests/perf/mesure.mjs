@@ -48,7 +48,7 @@ try {
   report('redémarrage, ms', await open());
   report('nouvelle analyse sans changement, ms', await until(settled));
   report('vue Images (120 vignettes listées), ms', await nav('images', 'return !!document.querySelector("#library li")'));
-  report('vue Albums, ms', await nav('albums', 'return !!document.querySelector("#view .tile")'));
+  report('vue Albums, ms', await nav('albums', 'return !!document.querySelector("#view .media")'));
   for (const name of [join(root, 'Images'), 'Grandes']) {
     const start = Date.now();
     await js('document.querySelector(`[data-name="${arguments[0]}"]`).click()', name);

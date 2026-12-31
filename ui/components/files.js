@@ -3,11 +3,11 @@ import { el, icon } from './dom.js';
 import { size } from './format.js';
 import { banner } from './states.js';
 import { closeDialog, dialogButton as button, openDialog } from './dialog.js';
-import { t } from '../i18n.js';
+import { named, t } from '../i18n.js';
 
 /** Compte rendu d’une action sur plusieurs fichiers. */
 function report(context, result, doneKey) {
-  const failures = result.failed.map((f) => `${f.name} : ${t(`error.${f.code}`)}`);
+  const failures = result.failed.map((f) => named(f.name, t(`error.${f.code}`)));
   if (failures.length) context.actions.warn([result.done ? t(doneKey, { count: result.done }) : '', ...failures].filter(Boolean).join(' '));
   else context.actions.notify(t(doneKey, { count: result.done }));
 }
@@ -16,7 +16,7 @@ const withSuffix = (name) => name.replace(/(\.[^.]*)?$/, ' 2$1');
 
 export async function moveDialog(context, ids, name, done) {
   const folders = await context.actions.call('get_folders');
-  if (!folders) return;
+  if (!folders || !context.isCurrent()) return;
   let target = null;
   const conflict = el('div', { class: 'stack' });
   const newName = el('input', { type: 'text', id: 'move-name', maxLength: 255 });
@@ -92,7 +92,7 @@ const TARGETS = [
 
 export async function shareDialog(context, ids) {
   const info = await context.actions.call('share_info', { ids });
-  if (!info) return;
+  if (!info || !context.isCurrent()) return;
   const status = el('div', { id: 'share-status', 'aria-live': 'polite' });
   const choices = TARGETS.map(([target, title, help, kind]) => {
     const missing = target === 'localsend' && !info.localsend;

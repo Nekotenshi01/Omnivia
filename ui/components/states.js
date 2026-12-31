@@ -5,7 +5,7 @@ import { t } from '../i18n.js';
 export const badge = (kind, text) => el(
   'span',
   { class: kind ? `badge is-${kind}` : 'badge' },
-  icon(kind === 'success' ? 'check' : kind === 'error' ? 'error' : 'alert'),
+  icon(kind === 'success' ? 'check' : kind === 'error' ? 'error' : kind ? 'alert' : 'minus'),
   text,
 );
 

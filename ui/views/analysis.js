@@ -54,7 +54,7 @@ export function analysisCard({ index, invoke, actions }) {
     cancel.hidden = !busy;
     start.disabled = busy;
     counters.forEach(({ key, value, row }) => {
-      value.textContent = String(summary[key]);
+      value.textContent = summary[key].toLocaleString(document.documentElement.lang);
       row.hidden = !summary[key];
     });
     const signature = [summary.errors, summary.online, summary.denied_folders].join();

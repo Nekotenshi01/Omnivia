@@ -1,15 +1,15 @@
 // Paramètres. La structure est construite une seule fois pour que le design
 // system y attache ses comportements ; seules les valeurs et les listes changent.
 import { el, icon } from '../components/dom.js';
-import { t } from '../i18n.js';
+import { named, t } from '../i18n.js';
 import { rootStatus, rootText } from './locations.js';
 
 // La première est l’accent d’Omnivia (app.css) ; le champ de couleur laisse choisir toute autre.
 const ACCENTS = [['#0037ff', 'blue'], ['#0a8f8f', 'teal'], ['#7a5cff', 'violet'], ['#d6336c', 'pink'], ['#e8590c', 'orange'], ['#f2b632', 'amber']];
 
 const segmented = (labelKey, attribute, options) => el('div', { class: 'setting-row' },
-  el('b', { i18n: labelKey }),
-  el('div', { class: 'segmented', role: 'group' }, ...options.map(([value, key, text]) => el(
+  el('b', { id: `label${attribute}`, i18n: labelKey }),
+  el('div', { class: 'segmented', role: 'group', 'aria-labelledby': `label${attribute}` }, ...options.map(([value, key, text]) => el(
     'button', key ? { type: 'button', [attribute]: value, i18n: key } : { type: 'button', [attribute]: value }, ...(text ? [text] : []),
   ))));
 
@@ -39,9 +39,9 @@ export function buildSettings(host, actions) {
       el('h2', { i18n: 'settings.appearance' }),
       segmented('settings.theme', 'data-theme-set', [['dark', 'settings.dark'], ['light', 'settings.light']]),
       el('div', { class: 'setting-row' },
-        el('b', { i18n: 'settings.accent' }),
+        el('b', { id: 'label-accent', i18n: 'settings.accent' }),
         el('div', { class: 'accent-choice' },
-          el('div', { class: 'swatches', role: 'group' }, ...ACCENTS.map(([value, name]) => el('button', { type: 'button', class: 'swatch', 'data-accent': value, 'data-color-name': name }))),
+          el('div', { class: 'swatches', role: 'group', 'aria-labelledby': 'label-accent' }, ...ACCENTS.map(([value, name]) => el('button', { type: 'button', class: 'swatch', 'data-accent': value, 'data-color-name': name }))),
           el('label', { class: 'chip' }, el('i', {}), el('span', { i18n: 'settings.customAccent' }), el('input', { type: 'color', class: 'color-input', 'data-token': '--accent' })))),
       el('div', { class: 'setting-row' }, el('b', { i18n: 'settings.motion' }), motion),
       segmented('settings.language', 'data-lang-set', [['fr', null, 'Français'], ['en', null, 'English']])),
@@ -94,7 +94,7 @@ export function fillSettings(state, actions) {
       type: 'button',
       class: 'btn ghost icon-only',
       'data-tip': t('action.remove'),
-      'aria-label': `${t('action.remove')} : ${root.display}`,
+      'aria-label': named(t('action.remove'), root.display),
       onclick: () => actions.confirmRemoval(root),
     }, icon('trash'));
     return el('li', {}, icon('folder'), rootText(root), rootStatus(root), toggle, remove);
@@ -106,7 +106,7 @@ export function fillSettings(state, actions) {
       type: 'button',
       class: 'btn ghost icon-only',
       'data-tip': t('action.remove'),
-      'aria-label': `${t('action.remove')} : ${exclusion.value}`,
+      'aria-label': named(t('action.remove'), exclusion.value),
       onclick: () => actions.run('remove_exclusion', { id: exclusion.id }),
     }, icon('trash'))));
   document.getElementById('exclusions').replaceChildren(...(list.length ? list : [el('li', { class: 'meta' }, t('settings.noExclusion'))]));

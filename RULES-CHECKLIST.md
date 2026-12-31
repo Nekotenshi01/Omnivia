@@ -61,8 +61,8 @@ Hors périmètre : journal d’opérations (signalé comme incomplet) ; décisio
 | VAL-04 | REQUIS | oui | Environnement Linux | Essais Windows et Linux lancés à la main | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | VAL-08 | REQUIS | oui | Transparence | Section Hypothèses | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
 | LOC-09 | REQUIS | oui | Accents et Unicode | Chemins OsString, UTF-8 | Test avec nom accentué | VÉRIFIÉ : cargo test (nom accentué avec emoji) |
-| UIX-01 | REQUIS SI APPLICABLE | oui | Interface d’essai | Assets du design system copiés sans modification | check_conformity.py | VÉRIFIÉ : check_conformity.py, 0 erreur |
-| UIX-03 | REQUIS SI APPLICABLE | oui | Skill d’interface | Skill chargé à l’étape 01 | Relecture | NON VÉRIFIÉ : relecture ou exécution sous Windows à faire |
+| UIX-01 | REQUIS SI APPLICABLE | oui | Toute l’interface (étape 13) | Assets du design system version 3 copiés sans modification | check_conformity.py | VÉRIFIÉ : check_conformity.py, 0 erreur |
+| UIX-03 | REQUIS SI APPLICABLE | oui | Skill d’interface | Skill version 3 suivi à l’étape 13 | check_conformity.py, captures | VÉRIFIÉ : 0 erreur, 0 avertissement ; captures sombres et claires |
 | SEC-04 | REQUIS SI APPLICABLE | Non applicable | aucune communication réseau propre à Omnivia | - | - | Non applicable |
 | SEC-05 | REQUIS SI APPLICABLE | Non applicable | aucun compte | - | - | Non applicable |
 | SEC-10 | REQUIS SI APPLICABLE | Non applicable | pas d’application web | - | - | Non applicable |
@@ -91,5 +91,6 @@ Hors périmètre : journal d’opérations (signalé comme incomplet) ; décisio
 
 ## 5. Hypothèses et points ouverts
 - Q4 à Q7, Q9 et Q10 : hypothèses de docs/ARCHITECTURE.md §11.
-- Préférence Windows « réduire les animations » non suivie automatiquement (A11Y-04) : à décider.
+- Préférence Windows « réduire les animations » non suivie (A11Y-04) : décision du propriétaire ; un
+  réglage de l’application coupe les animations.
 - Lecteur d’écran et mise à l’échelle 150 à 200 % : NON VÉRIFIÉ.

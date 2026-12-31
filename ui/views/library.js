@@ -23,7 +23,7 @@ const library = (id, iconName, media) => {
     const signature = JSON.stringify(page);
     if (signature === shown) return;
     shown = signature;
-    context.header({ subtitle: t('library.count', { count: page.total.toLocaleString(document.documentElement.lang) }), actions: [selection.sync(context, page.total > 0)] });
+    context.header({ subtitle: t('library.count', { count: page.total }), actions: [selection.sync(context, page.total > 0)] });
     if (!page.total) {
       target.replaceChildren(empty(iconName, t('library.empty'),
         el('button', { type: 'button', class: 'btn', onclick: () => context.navigate('settings') }, t('action.openSettings'))));

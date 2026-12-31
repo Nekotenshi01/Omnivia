@@ -3,7 +3,7 @@ import { el, icon } from '../components/dom.js';
 import { size } from '../components/format.js';
 import { empty } from '../components/states.js';
 import { ICONS, picture, segmented } from '../components/tiles.js';
-import { t } from '../i18n.js';
+import { named, t } from '../i18n.js';
 import { confirmEverywhere, confirmLocation } from './trash.js';
 
 const FILTERS = [['open', 'duplicates.open'], ['kept', 'duplicates.kept'], ['ignored', 'duplicates.ignored']];
@@ -35,7 +35,7 @@ function card(context, group) {
       icon(ICONS[group.media]),
       el('span', { class: 'grow' }, location.path, location.same_physical_file && el('small', {}, t('media.samePhysical'))),
       el('button', { type: 'button', class: 'btn', onclick: () => context.openMedia(location.id) }, t('albums.open')),
-      el('button', { type: 'button', class: 'btn ghost icon-only', 'data-tip': t('media.trash'), 'aria-label': `${t('media.trash')} : ${location.path}`, onclick: () => confirmLocation(context, location, reload) }, icon('trash'))))),
+      el('button', { type: 'button', class: 'btn ghost icon-only', 'data-tip': t('media.trash'), 'aria-label': named(t('media.trash'), location.path), onclick: () => confirmLocation(context, location, reload) }, icon('trash'))))),
     el('div', { class: 'actions' },
       ...(filter === 'open' ? [choice('duplicates.keep', 'kept'), choice('duplicates.ignore', 'ignored')] : [choice('duplicates.review', null)]),
       el('button', { type: 'button', class: 'btn danger', onclick: () => confirmEverywhere(context, group.id, group.locations, reload) }, t('media.trashAll')))));

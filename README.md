@@ -3,7 +3,7 @@
 Application Windows de gestion de photos, vidéos et musiques. Les albums sont les
 dossiers du disque, et rien n’est déplacé sans action de votre part.
 
-**État : version 1.0.0 (étape 12).**
+**État : version 2.0.0 (étape 13).** Nouveautés : [historique des versions](CHANGELOG.md).
 
 ## Installer
 Lancer `Omnivia-setup.exe` (Windows 11, 64 bits). Ni droits d’administrateur ni Internet ; FFmpeg
@@ -70,7 +70,7 @@ cargo build -p omnivia && dbus-run-session -- xvfb-run -a node tests/e2e/smoke.m
 | image | 0.25 | Miniatures et conversion d’affichage | MIT ou Apache-2.0 |
 | roxmltree | 0.21 | Lecture XMP | MIT ou Apache-2.0 |
 | FFmpeg (programme séparé, audio seul) | 8.0 | Formats que Windows n’ouvre pas | LGPL 2.1 ou plus récent |
-| Police Inter (embarquée) | 6.0.2 | Typographie | OFL-1.1 |
+| Police Hanken Grotesk (embarquée) | variable | Typographie | OFL-1.1 |
 
 Versions exactes dans `Cargo.lock`.
 
