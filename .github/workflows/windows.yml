@@ -66,7 +66,7 @@ jobs:
       - name: Bibliothèques système
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev webkit2gtk-driver xvfb
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev webkit2gtk-driver xvfb
       - name: Format, analyse et tests
         run: |
           rustup component add rustfmt clippy
@@ -78,13 +78,7 @@ jobs:
       - name: Construction
         run: cargo build --locked -p omnivia && cargo install tauri-driver --locked
       - name: Essai
-        env:
-          # Sans carte graphique, le rendu accéléré du moteur web peut ne jamais répondre.
-          WEBKIT_DISABLE_COMPOSITING_MODE: "1"
-          WEBKIT_DISABLE_DMABUF_RENDERER: "1"
         run: |
-          # Ubuntu 24.04 bloque sinon le bac à sable du moteur web (machine jetable).
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           set -o pipefail
           dbus-run-session -- xvfb-run -a node tests/e2e/smoke.mjs target/debug/omnivia | tee essai.log || {
             grep '^ÉCHEC' essai.log | while read -r line; do echo "::error title=Bout en bout::$line"; done; exit 1; }

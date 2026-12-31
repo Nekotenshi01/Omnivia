@@ -51,7 +51,8 @@ cargo build --release -p omnivia
 Pour lire tous les formats audio, copier `ffmpeg.exe` à côté de `target\release\omnivia.exe`
 (recette : `packaging/ffmpeg/`).
 
-Sous Linux ou WSL, essai de bout en bout :
+Sous Linux ou WSL, essai de bout en bout (paquets `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
+`libayatana-appindicator3-dev`, `webkit2gtk-driver`, `xvfb`, et `cargo install tauri-driver`) :
 
 ```bash
 cargo build -p omnivia && dbus-run-session -- xvfb-run -a node tests/e2e/smoke.mjs
