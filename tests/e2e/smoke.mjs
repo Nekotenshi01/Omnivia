@@ -8,6 +8,8 @@ import { crc32, deflateSync } from 'node:zlib';
 
 const app = resolve(process.argv[2] ?? 'target/debug/omnivia');
 const shots = process.argv[3];
+// Un port par essai : plusieurs tailles peuvent tourner en même temps.
+const port = Number(process.env.OMNIVIA_E2E_PORT ?? 4444);
 const root = mkdtempSync(join(tmpdir(), 'omnivia-e2e-'));
 const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: join(root, 'config'), OMNIVIA_DATA_DIR: join(root, 'data'), OMNIVIA_TEST_TRASH: join(root, 'corbeille'), OMNIVIA_TEST_SHARE: join(root, 'partage'), OMNIVIA_TEST_PRINT: join(root, 'impression'), OMNIVIA_TEST_PICK: join(root, 'ailleurs', 'venu.png') };
 for (const dir of ['config', 'corbeille', 'partage', 'impression', 'ailleurs', 'Images', 'Videos', 'Musique']) mkdirSync(join(root, dir));
@@ -43,7 +45,7 @@ const wav = (seconds, title, artist, album) => {
   const body = Buffer.concat([Buffer.from('WAVE'), chunk('fmt ', format), chunk('data', Buffer.alloc(seconds * 16000)), chunk('LIST', info)]);
   return chunk('RIFF', body);
 };
-const driver = spawn('tauri-driver', [], { env, stdio: process.env.CI ? 'inherit' : 'ignore' });
+const driver = spawn('tauri-driver', ['--port', String(port), '--native-port', String(port + 1)], { env, stdio: process.env.CI ? 'inherit' : 'ignore' });
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const failures = [];
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'OK ' : 'ÉCHEC'} ${name}${ok ? '' : ` : ${detail}`}`); if (!ok) failures.push(name); };
@@ -51,7 +53,7 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'OK ' : 'ÉCHEC'}
 let session;
 async function call(method, path, body) {
   // Un appel resté sans réponse doit dire lequel, sans attendre cinq minutes.
-  const response = await fetch(`http://127.0.0.1:4444${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(90000) })
+  const response = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(90000) })
     .catch((error) => { throw new Error(`${method} ${path.replace(/[0-9a-f-]{32,}/, '…')} : ${error.cause?.message ?? error.message}`); });
   const { value } = await response.json();
   if (!response.ok) throw new Error(JSON.stringify(value));
@@ -62,8 +64,8 @@ async function until(script, label) {
   for (let i = 0; i < 100; i += 1) { if (await js(script)) return true; await sleep(100); }
   check(label, false, 'délai dépassé'); return false;
 }
-async function open() {
-  ({ sessionId: session } = await call('POST', '/session', { capabilities: { alwaysMatch: { 'tauri:options': { application: app } } } }));
+async function open(args = []) {
+  ({ sessionId: session } = await call('POST', '/session', { capabilities: { alwaysMatch: { 'tauri:options': { application: app, args } } } }));
   await until('return document.body?.dataset.ready === "true"', 'chargement');
   // Taille de fenêtre au choix, pour revoir l’agencement : OMNIVIA_E2E_SIZE=1920x1080.
   if (process.env.OMNIVIA_E2E_SIZE) {
@@ -77,19 +79,19 @@ const click = async (selector) => { await js('document.querySelector(arguments[0
 const text = (selector) => js('return document.querySelector(arguments[0])?.textContent ?? ""', selector);
 const shot = async (name) => { if (shots) { await sleep(700); writeFileSync(join(shots, `${name}.png`), Buffer.from(await call('GET', `/session/${session}/screenshot`), 'base64')); } };
 
-const counter2 = (label) => js('return [...document.querySelectorAll("#analysis li")].find(li => li.firstChild.textContent === arguments[0])?.lastChild.textContent ?? ""', label);
+const counter = (label) => js('return [...document.querySelectorAll("#analysis li")].find(li => li.firstChild.textContent === arguments[0])?.lastChild.textContent ?? ""', label);
+const total = (key) => js('return document.querySelector(`[data-count=${arguments[0]}]`)?.textContent ?? ""', key);
 
 try {
   await sleep(1000);
   await open();
-  const expected = ['Accueil', 'Images', 'Vidéos', 'Musique', 'Albums et dossiers', 'Doublons', 'Favoris', 'Récents', 'Recherche', 'Paramètres'];
+  const expected = ['Accueil', 'Images', 'Vidéos', 'Musique', 'Albums', 'Doublons', 'Favoris', 'Récents', 'Recherche', 'Paramètres'];
   const labels = await js('return [...document.querySelectorAll(".nav-item span")].map(n => n.textContent)');
   check('dix entrées de navigation', JSON.stringify(labels) === JSON.stringify(expected), labels);
-  check('trois dossiers du système enregistrés', (await text('#view')).includes('3 actif(s) sur 3'), await text('#view'));
-  const counter = (label) => js('return [...document.querySelectorAll("#analysis li")].find(li => li.firstChild.textContent === arguments[0])?.lastChild.textContent ?? ""', label);
+  check('trois dossiers du système enregistrés', (await text('#view')).includes('3 actifs sur 3'), await text('#view'));
   const settled = 'return document.querySelector("#analysis [role=status]")?.textContent.startsWith("À jour")';
   await until(settled, 'analyse initiale terminée');
-  check('quatre images comptées', (await counter('Images')) === '4', await counter('Images'));
+  check('quatre images comptées', (await total('images')) === '4', await total('images'));
   check('doublon signalé', (await counter('Contenus en double')) === '1');
   await shot('accueil');
 
@@ -112,9 +114,11 @@ try {
     await click(`[data-view-id="${id}"]`);
     const title = await text('#title');
     const current = await js('return [...document.querySelectorAll(".nav-item[aria-current=page]")].map(n => n.dataset.viewId).join()');
-    check(`vue ${id}`, title === expected[index] && current === id, `${title} / ${current}`);
+    // L’album ouvert plus haut est gardé : le titre est alors le nom de son dossier.
+    const wanted = id === 'albums' ? '2025' : expected[index];
+    check(`vue ${id}`, title === wanted && current === id, `${title} / ${current}`);
     if (['favorites', 'recent', 'search'].includes(id)) {
-      await until('return !!document.querySelector("#results .state")', `${id} vide`);
+      await until('return !!document.querySelector("#results .empty")', `${id} vide`);
       check(`${id} vide mais disponible`, !(await text('#view')).includes('Non disponible'), await text('#view'));
     }
     if (id === 'settings') await shot(id);
@@ -168,14 +172,16 @@ try {
   check('renommé sur le disque', existsSync(file('2025/Août 2025/b.15.01.2010.jpg')) && !existsSync(file('2025/Août 2025/b.jpg')));
   check('date du nom retenue', (await text('#dates li:first-child')).includes('Lue dans le nom') && (await text('#dates li:first-child')).includes('Utilisée'), await text('#dates'));
   check('date retenue visible sous le champ', (await text('#date-used')).includes('15/01/2010') && (await text('#date-used')).includes('Lue dans le nom'), await text('#date-used'));
+  check('date utilisée proposée dans le champ', (await js('return document.querySelector("#field-date").value')).startsWith('2010-01-15'), await js('return document.querySelector("#field-date").value'));
   const before = readFileSync(file('2025/Août 2025/b.15.01.2010.jpg'));
   await type('#field-title', 'Plage <b>');
   await click('#save');
   await says('#banner', 'Enregistré dans Omnivia', 'saisie enregistrée');
   check('fichier inchangé après saisie', readFileSync(file('2025/Août 2025/b.15.01.2010.jpg')).equals(before));
+  check('date montrée mais non saisie : son origine ne change pas', (await text('#date-used')).includes('Lue dans le nom'), await text('#date-used'));
   check('distinction base / fichier', (await text('[data-in-file="title"]')).includes('rien'), await text('[data-in-file="title"]'));
   await click('#write');
-  check('écriture confirmée ancien → nouveau', (await text('#confirm-text')).includes('« rien » devient « Plage <b> »'), await text('#confirm-text'));
+  check('écriture confirmée ancien → nouveau', (await text('#confirm-text')).includes('« rien » devient « Plage <b> »'), await text('#confirm-text'));
   await confirm('écriture');
   await says('#banner', 'Fichier modifié', 'fichier écrit');
   check('titre lu dans le fichier', (await text('[data-in-file="title"]')).includes('Plage <b>'), await text('[data-in-file="title"]'));
@@ -191,32 +197,32 @@ try {
 
   // Recherche : saisie, accents, dates, albums, filtre et absence de résultat.
   const seek = async (value) => { await js('const i = document.querySelector("#query"); i.value = arguments[0]; i.dispatchEvent(new Event("input", { bubbles: true }))', value); await sleep(400); };
-  const found = () => js('return [...document.querySelectorAll("#results .tile")].map(n => n.dataset.name).sort().join()');
+  const found = () => js('return [...document.querySelectorAll("#results .media")].map(n => n.dataset.name).sort().join()');
   await click('[data-view-id="search"]');
   check('champ de recherche prêt à la frappe', (await js('return document.activeElement?.id')) === 'query');
   await seek('PLAGE');
-  await until('return document.querySelectorAll("#results .tile").length === 1', 'titre trouvé');
+  await until('return document.querySelectorAll("#results .media").length === 1', 'titre trouvé');
   check('recherche par titre', (await found()) === 'b.15.01.2010.jpg', await found());
   await seek('aout 2025');
   await appears('#album-hits li', 'album trouvé sans accent');
   check('album trouvé sans accent', (await text('#album-hits')).includes('Août 2025'), await text('#results'));
   await seek('janvier 2010');
-  await until('return document.querySelectorAll("#results .tile").length === 1 && !document.querySelector("#album-hits")', 'recherche par date');
+  await until('return document.querySelectorAll("#results .media").length === 1 && !document.querySelector("#album-hits")', 'recherche par date');
   check('recherche par date', (await found()) === 'b.15.01.2010.jpg', await found());
   await shot('recherche');
   await click('[data-kind="video"]');
   await appears('#clear-query', 'aucun résultat dans les vidéos');
   await click('[data-kind="all"]');
   await seek('<b>introuvable');
-  await says('#results', '« <b>introuvable »', 'message sans résultat');
-  check('saisie affichée comme du texte', (await count('#results .state b')) === 0);
+  await says('#results', '« <b>introuvable »', 'message sans résultat');
+  check('saisie affichée comme du texte', (await count('#results .empty b')) === 0);
   await click('#clear-query');
   await says('#results', 'Tapez un mot', 'recherche effacée');
 
   // Favoris : étoile de la visionneuse, touche S, fiche.
   await seek('plage');
-  await appears('#results .tile', 'résultat à ouvrir');
-  await click('#results .tile');
+  await appears('#results .media', 'résultat à ouvrir');
+  await click('#results .media');
   await appears('#favorite:not(:disabled)', 'étoile prête');
   await click('#favorite');
   await until('return document.querySelector("#favorite").getAttribute("aria-pressed") === "true"', 'favori ajouté');
@@ -229,6 +235,8 @@ try {
   await appears('#file-actions #favorite', 'étoile sur la fiche');
   check('étoile pleine sur la fiche', (await js('return document.querySelector("#favorite").getAttribute("aria-pressed")')) === 'true');
   await click('#back');
+  await appears('#viewer', 'retour à la visionneuse, page précédente');
+  await click('#back');
   await appears('#query', 'retour à la recherche');
   check('recherche gardée au retour', (await js('return document.querySelector("#query").value')) === 'plage');
   await click('[data-view-id="favorites"]');
@@ -238,7 +246,7 @@ try {
 
   // Récents : ce qui a été ouvert, puis liste effacée sans toucher aux fichiers.
   await click('[data-view-id="recent"]');
-  await appears('[data-period="recent.today"] .tile', 'fichiers récents');
+  await appears('[data-period="recent.today"] .media', 'fichiers récents');
   check('fichier ouvert parmi les récents', (await found()).includes('b.15.01.2010.jpg'), await found());
   await shot('recents');
   await click('#clear-recents');
@@ -259,16 +267,17 @@ try {
   await click('#set-cover');
   await says('#banner', 'Couverture choisie', 'couverture enregistrée');
   await click('#back');
+  await appears('#viewer', 'retour à la visionneuse');
+  await click('#back');
   await appears('#auto-cover', 'retour à la couverture automatique');
-  await click('#trail button:nth-child(3)');
+  await click('#trail button:nth-child(5)');
   await until('return !!document.querySelector(`[data-name="Août 2025"] .thumb img`)?.naturalWidth', 'couverture affichée');
   await shot('albums-couvertures');
 
   // Réglages
   await click('[data-view-id="settings"]');
   await click('[data-theme-set="light"]');
-  await click('[data-style-set="verre"]');
-  await click('.swatch[data-hue="215"]');
+  await click('.swatch[data-accent="#0a8f8f"]');
   await click('#motion');
   await click('#date-from-name');
   check('reconnaissance des dates désactivée', (await js('return document.querySelector("#date-from-name").getAttribute("aria-checked")')) === 'false');
@@ -285,31 +294,32 @@ try {
   // L’extension exclue disparaît de l’index et des compteurs.
   await add('extension', 'gif');
   await click('[data-view-id="home"]');
-  await until('return [...document.querySelectorAll("#analysis li")].some(li => li.firstChild.textContent === "Images" && li.lastChild.textContent === "3")', 'compteur après exclusion');
-  check('fichier exclu non compté', (await counter('Images')) === '3', await counter('Images'));
+  await until('return document.querySelector("[data-count=images]")?.textContent === "3"', 'compteur après exclusion');
+  check('fichier exclu non compté', (await total('images')) === '3', await total('images'));
   await click('[data-view-id="settings"]');
   await click('#roots li:first-child .switch');
   await sleep(300);
   check('emplacement désactivé', (await text('#roots li:first-child')).includes('Désactivé'));
   check('aucun retrait proposé pour un dossier du système', (await js('return document.querySelectorAll("#roots .icon-only").length')) === 0);
-  await shot('settings-clair-verre');
+  await shot('settings-clair');
   check('aucune erreur de script ni de CSP', (await js('return errors.length')) === 0, await js('return errors.join(" | ")'));
   await close();
 
   // Relance : tout doit être retrouvé.
   await sleep(500);
   await open();
-  const restored = await js('const d = document.documentElement.dataset; return [d.theme, d.style, d.motion, document.documentElement.style.getPropertyValue("--accent-hue")].join()');
-  check('apparence persistée', restored === 'light,verre,reduced,215', restored);
+  const restored = await js('const d = document.documentElement.dataset; return [d.theme, d.motion, document.documentElement.style.getPropertyValue("--accent")].join()');
+  check('apparence persistée', restored === 'light,reduced,#0a8f8f', restored);
   await click('[data-view-id="settings"]');
   check('réglage de date persisté', (await js('return document.querySelector("#date-from-name").getAttribute("aria-checked")')) === 'false');
   check('exclusion persistée', (await text('#exclusions')).includes('tmp'));
   check('désactivation persistée', (await text('#roots li:first-child')).includes('Désactivé'));
   await click('[data-view-id="home"]');
   await until('return document.querySelector("#analysis [role=status]")?.textContent.startsWith("À jour")', 'analyse après relance');
-  check('emplacement désactivé non compté', (await counter2('Images')) === '0', await counter2('Images'));
+  check('emplacement désactivé non compté', (await total('images')) === '0', await total('images'));
   await click('#analyze');
   await until('return document.querySelector("#analysis [role=status]")?.textContent.startsWith("À jour")', 'analyse manuelle');
+  await says('#toasts', 'Analyse terminée', 'fin d’analyse annoncée');
   await click('[data-view-id="settings"]');
   await click('[data-lang-set="en"]');
   check('anglais appliqué', (await text('#title')) === 'Settings', await text('#title'));
@@ -348,10 +358,13 @@ try {
   await click('[data-name="a.jpg"]');
   await appears('#viewer', 'visionneuse');
   await until(shownImage, 'image affichée');
-  check('position dans l’album', (await text('#viewer-name')).includes('a.jpg · 1 sur 3'), await text('#viewer-name'));
+  check('position dans l’album', (await text('#viewer-name')).includes('a.jpg1 sur 3'), await text('#viewer-name'));
   await click('#zoom-in');
   check('zoom', (await text('#zoom-level')) === '125 %', await text('#zoom-level'));
   await click('#rotate');
+  await js('document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", shiftKey: true, bubbles: true }))');
+  // L’image d’essai fait 40 × 30 : le déplacement s’arrête à la moitié de sa hauteur agrandie.
+  check('image agrandie déplacée au clavier, sans sortir de la scène', (await js('return document.querySelector("#stage img").style.transform')).includes('translate(-18.75px'), await js('return document.querySelector("#stage img").style.transform'));
   check('rotation d’affichage', (await js('return document.querySelector("#stage img").style.transform')).includes('rotate(90deg)'));
   await says('#info', 'Septembre 2025', 'informations');
   check('informations du fichier', (await text('#info')).includes('40 × 30'), await text('#info'));
@@ -363,30 +376,68 @@ try {
   check('plein écran', (await js('return document.body.classList.contains("has-full")')));
   await key('ArrowRight');
   await until(shownImage, 'TIFF converti');
-  check('TIFF affiché, plein écran conservé', (await text('#viewer-name')).includes('scan.tiff') && (await count('.player-frame.is-full')) === 1);
+  check('TIFF affiché, plein écran conservé', (await text('#viewer-name')).includes('scan.tiff') && (await count('.frame.is-full')) === 1);
   await key('Escape');
-  check('Échap quitte le plein écran', (await count('.player-frame.is-full')) === 0 && (await count('#viewer')) === 1);
+  check('Échap quitte le plein écran', (await count('.frame.is-full')) === 0 && (await count('#viewer')) === 1);
+  await click('#play');
+  await appears('#slideshow', 'diaporama depuis la visionneuse');
+  check('diaporama à partir de l’image affichée', (await text('#slide-position')).includes('scan.tiff'), await text('#slide-position'));
+  await click('#quit');
+  await appears('#viewer', 'retour à la visionneuse');
+  check('même image au retour', (await text('#viewer-name')).includes('scan.tiff'), await text('#viewer-name'));
   await click('#open-album');
   await appears('#slideshow-open', 'retour à l’album');
   check('lien vers l’album physique', (await text('#trail')).includes('Septembre 2025'), await text('#trail'));
 
+  await click('#back');
+  await appears('#viewer', 'retour de l’album à l’image');
+  check('retour à la page précédente', (await text('#viewer-name')).includes('scan.tiff'), await text('#viewer-name'));
+
+  // Actions au-dessus de l’image et au clic droit.
+  const buttons = await js('return [...document.querySelectorAll(".frame-top button")].map(b => b.id)');
+  check('actions au-dessus de l’image', ['back', 'favorite', 'edit', 'print', 'share', 'move', 'delete'].every((id) => buttons.includes(id)), buttons);
+  await click('#delete');
+  await appears('#trash-file', 'suppression depuis l’image');
+  check('retirer d’Omnivia ou supprimer du disque', (await count('#hide-file, #trash-file')) === 2);
+  await click('#hide-file');
+  await says('#banner', 'sans toucher au disque', 'retiré d’Omnivia');
+  check('retiré sans toucher au disque', existsSync(file('2025/Septembre 2025/scan.tiff')) && (await count('#viewer')) === 1 && !(await text('#viewer-name')).includes('scan.tiff'), await text('#viewer-name'));
+  await click('[data-view-id="settings"]');
+  await until('return [...document.querySelectorAll("#exclusions li")].some(li => li.textContent.includes("scan.tiff"))', 'exclusion du fichier');
+  await js('[...document.querySelectorAll("#exclusions li")].find(li => li.textContent.includes("scan.tiff")).querySelector("button").click()');
+  await click('[data-view-id="albums"]');
+  await appears('[data-name="scan.tiff"]', 'fichier de nouveau visible');
+  const rightClick = async (selector) => { await js('const n = document.querySelector(arguments[0]); const r = n.getBoundingClientRect(); n.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 20 }))', selector); await appears('.menu', 'menu du clic droit'); };
+  const menuItems = () => js('return [...document.querySelectorAll(".menu .menu-item")].map(n => n.id.slice(5))');
+  await rightClick('[data-name="a.jpg"]');
+  check('clic droit sur une photo', JSON.stringify(await menuItems()) === JSON.stringify(['favorite', 'edit', 'print', 'share', 'move', 'delete']), await menuItems());
+  check('menu entier dans la fenêtre', await js('const r = document.querySelector(".menu").getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0 && r.top >= 0'));
+  await shot('menu-photo');
+  await key('Escape');
+  check('Échap ferme le menu, pas l’écran', (await count('.menu')) === 0 && (await count('#album')) === 1);
+  await rightClick('[data-name="a.jpg"]');
+  await click('#menu-favorite');
+  await rightClick('[data-name="a.jpg"]');
+  await says('#menu-favorite', 'Retirer des favoris', 'favori depuis le menu');
+  await click('#menu-favorite');
+
   // Diaporama récursif depuis l’album parent.
-  await click('#trail button:nth-child(3)');
+  await click('#trail button:nth-child(5)');
   await appears('[data-name="film.mp4"]', 'album 2025');
   await click('#slideshow-open');
-  await says('#slide-count', '5 image(s)', 'avec les sous-dossiers');
+  await says('#slide-count', '5 images', 'avec les sous-dossiers');
   await shot('diaporama-reglages');
   await click('#recursive');
-  await says('#slide-count', '1 image(s)', 'sans les sous-dossiers');
+  await says('#slide-count', '1 image', 'sans les sous-dossiers');
   await click('#recursive');
-  await says('#slide-count', '5 image(s)', 'sous-dossiers rétablis');
+  await says('#slide-count', '5 images', 'sous-dossiers rétablis');
   await click('#delay [data-value="3"]');
   await click('#start');
   await appears('#slideshow', 'diaporama lancé');
   const slide = () => text('#slide-position');
   const seen = [await slide()];
   for (let i = 0; i < 4; i += 1) { await click('#slide-next'); seen.push(await slide()); }
-  check('ordre alphabétique, sous-dossiers compris', JSON.stringify(seen.map((s) => s.split(' · ')[0])) === JSON.stringify(['ajout.png', 'b.15.01.2010.jpg', 'a.jpg', 'dessin.svg', 'scan.tiff']), seen);
+  check('ordre alphabétique, sous-dossiers compris', JSON.stringify(seen.map((s) => s.replace(/\d+ sur \d+$/, ''))) === JSON.stringify(['ajout.png', 'b.15.01.2010.jpg', 'a.jpg', 'dessin.svg', 'scan.tiff']), seen);
   await until('return !document.querySelector("#unreadable").hidden || document.querySelector("#stage img").naturalWidth > 0', 'image ou message');
   await click('#slide-next');
   check('retour au début', (await slide()).includes('1 sur 5'), await slide());
@@ -401,8 +452,9 @@ try {
   check('aléatoire', (await js('return document.querySelector("#slide-random").getAttribute("aria-pressed")')) === 'true');
   await shot('diaporama');
   await click('#slide-full');
-  await appears('#slideshow.is-full.is-idle', 'barre masquée');
-  check('barre masquée en plein écran', (await count('#slideshow.is-full.is-idle')) === 1);
+  await appears('.is-idle #slideshow.is-full', 'Capsule masquée');
+  await until('return getComputedStyle(document.querySelector("#capsule")).opacity === "0"', 'Capsule effacée');
+  check('Capsule masquée en plein écran', (await js('return getComputedStyle(document.querySelector("#capsule")).pointerEvents')) === 'none');
   await key('Escape');
   await click('#quit');
   await appears('[data-name="film.mp4"]', 'diaporama quitté');
@@ -410,7 +462,15 @@ try {
   // Vidéo illisible dans la WebView de l’essai : le repli est proposé.
   await click('[data-name="film.mp4"]');
   await appears('#open-external', 'repli vidéo');
-  check('commandes vidéo présentes', (await count('#play, #pause, #stop, #progress, #back-10, #forward-10')) === 6);
+  check('commandes vidéo présentes', (await count('#play, #stop, #back-10, #forward-10')) === 4);
+  const tip = (id) => js('return document.getElementById(arguments[0])?.dataset.tip', id);
+  for (const [id, labels] of [['order', ['Aléatoire', 'Aléatoire, les moins vues d’abord', 'Favoris uniquement', 'Lecture dans l’ordre']], ['loop', ['Répéter toute la liste', 'Répéter la vidéo', 'Répétition désactivée']]]) {
+    const seen = [];
+    for (const label of labels) { await click(`#${id}`); seen.push(await tip(id) === label && (await tip(`narrow-${id === 'loop' ? 'repeat' : id}`)) === label); }
+    check(`bouton ${id} d’une vidéo`, seen.every(Boolean), seen);
+  }
+  check('aucun favori parmi les vidéos : message', (await text('#banner')).includes('Aucune vidéo'), await text('#banner'));
+  check('vues et favoris lus par lot', (await js('return window.__TAURI__.core.invoke("get_facts", { ids: [1, -1] })'))?.length === 2);
   await shot('video');
   await click('#back');
   await appears('[data-name="film.mp4"]', 'retour à l’album');
@@ -424,18 +484,18 @@ try {
   writeFileSync(join(root, 'Musique', 'court.wav'), wav(2, 'Pluie fine', 'Trio Saule', 'Saisons'));
   const attr = (selector, name) => js('return document.querySelector(arguments[0])?.getAttribute(arguments[1])', selector, name);
   const rows = (list) => js('return [...document.querySelectorAll(arguments[0] + " li.song")].map(li => li.dataset.name)', list);
-  const playing = (state) => until(`return document.querySelector(".dock")?.dataset.state === "${state}"`, `état ${state}`);
+  const playing = (state) => until(`return document.querySelector("#capsule")?.dataset.state === "${state}"`, `état ${state}`);
   const title = (part) => says('#dock-title', part, `piste ${part}`);
   await click('[data-view-id="music"]');
   await appears('[data-name="Pluie fine"]', 'pistes indexées');
   await until('return document.querySelectorAll("#songs li.song").length === 3', 'trois pistes');
   check('pistes par artiste, album, titre', JSON.stringify(await rows('#songs')) === JSON.stringify(['Le canal', 'Matin calme', 'Pluie fine']), await rows('#songs'));
-  check('pas de barre sans lecture', (await count('.dock')) === 0);
+  check('Capsule au repos sans lecture', (await js('return document.querySelector("#capsule").dataset.role')) === 'idle');
   await click('#play-all');
   await playing('playing');
   await title('Le canal');
   check('artiste et album affichés', (await text('#dock-artist')) === 'Ada Lune · Aurores', await text('#dock-artist'));
-  await until('return !!document.querySelector(".dock .cover-mini img")?.naturalWidth', 'pochette du dossier');
+  await until('return !!document.querySelector("#capsule .cover-mini img")?.naturalWidth', 'pochette du dossier');
   await sleep(1600);
   check('progression', (await text('#dock-time')) !== '0:00', await text('#dock-time'));
   await click('#player-toggle');
@@ -448,21 +508,90 @@ try {
   await title('Matin calme');
   await click('#player-previous');
   await title('Le canal');
+  await click('#tab-now');
+  await appears('#repeat', 'commandes de lecture');
   await click('#repeat');
   await until('return document.querySelector("#repeat")?.dataset.mode === "all"', 'répéter tout');
+  await click('#loop');
+  await until('return document.querySelector("#loop")?.dataset.tip === "Répéter la piste" && document.querySelector("#repeat").dataset.mode === "one"', 'boucle depuis la Capsule');
+  await click('#loop');
+  await click('#loop');
+  await until('return document.querySelector("#repeat")?.dataset.mode === "all"', 'boucle sur la liste');
   await click('#shuffle');
   await until('return document.querySelector("#shuffle")?.getAttribute("aria-pressed") === "true"', 'aléatoire');
   await click('#shuffle');
+  await until('return document.querySelector("#shuffle")?.dataset.tip.includes("moins écoutées")', 'les moins écoutées d’abord');
+  await click('#shuffle');
+  await until('return document.querySelector("#shuffle")?.dataset.tip === "Favoris uniquement"', 'favoris uniquement');
+  await says('#banner', 'Aucune musique n’est en favori', 'aucun favori signalé');
+  await click('#shuffle');
   await until('return document.querySelector("#shuffle")?.getAttribute("aria-pressed") === "false"', 'aléatoire coupé');
+  // Volume : barre verticale de la Capsule, remplie jusqu’à la boule.
+  check('barre de volume cachée au repos', (await js('return getComputedStyle(document.querySelector(".volume-panel")).visibility')) === 'hidden');
+  await js('const v = document.querySelector("#volume"); v.value = "0.4"; v.dispatchEvent(new Event("input", { bubbles: true })); v.dispatchEvent(new Event("change", { bubbles: true }))');
+  await sleep(1200);
+  const level = await js('const v = document.querySelector("#volume"); return [v.value, v.style.getPropertyValue("--fill"), v.getAttribute("aria-orientation")].join()');
+  check('volume réglé et rempli', level === '0.4,0.4,vertical', level);
+  check('progression remplie', (await js('const s = document.querySelector("#seek"); return Math.abs(Number(s.style.getPropertyValue("--fill")) - Number(s.value) / 1000) < 0.002')));
   await shot('musique');
   await click('[data-view-id="home"]');
-  check('barre visible sur les autres écrans', (await count('.dock')) === 1);
+  check('lecture visible sur les autres écrans', (await js('return document.querySelector("#capsule").dataset.role')) === 'playback');
   await click('#player-queue');
   await until('return document.querySelectorAll("#queue li.song").length === 3', 'liste de lecture');
   await click('#queue-play-2');
   await title('Pluie fine');
   await title('Le canal'); // piste de 2 s terminée : répétition de la liste
   await shot('lecture-en-cours');
+  // File d’attente et priorité : elles passent avant la suite, puis la liste reprend.
+  await click('[data-view-id="music"]');
+  await click('#tab-songs');
+  await appears('#songs [data-name="Pluie fine"]', 'pistes');
+  check('un disque par piste, un spectre sur la piste en cours', (await count('#songs .disc')) === 3 && (await count('#songs .is-current .spectrum')) === 1, `${await count('#songs .disc')} ${await count('#songs .is-current .spectrum')}`);
+  const act = (name, id) => js('document.querySelector(`#songs [data-name="${arguments[0]}"] [id^=${arguments[1]}-]`).click()', name, id);
+  await act('Pluie fine', 'enqueue');
+  await says('#banner', 'file d’attente', 'piste en attente');
+  await act('Matin calme', 'priority');
+  await until('return !!document.querySelector(\'#songs [data-name="Matin calme"] .badge\')', 'priorité affichée');
+  await click('#player-queue');
+  await until('return document.querySelectorAll("#waiting li.song").length === 2', 'file d’attente affichée');
+  check('prioritaire en tête de la file', JSON.stringify(await rows('#waiting')) === JSON.stringify(['Matin calme', 'Pluie fine']), await rows('#waiting'));
+  await shot('file-attente');
+  await click('#player-next');
+  await title('Matin calme');
+  await click('#player-next');
+  await title('Pluie fine');
+  await title('Matin calme'); // la file est finie : la liste reprend après « Le canal »
+  await click('#queue-choice [data-value="list"]');
+  await until('return document.querySelectorAll("#queue li.song").length === 3', 'liste de lecture revenue');
+  // Lire d’un clic sur la ligne.
+  await click('#tab-songs');
+  await appears('#songs [data-name="Matin calme"]', 'pistes');
+  await click('#songs [data-name="Le canal"] .artist');
+  await title('Le canal');
+  await playing('playing');
+  await until('return document.querySelector("#songs .is-current")?.dataset.name === "Le canal"', 'ligne en cours');
+  await click('#songs [data-name="Le canal"] .artist');
+  await playing('paused'); // un clic sur la piste en cours la met en pause
+  await click('#songs [data-name="Le canal"] .song-title');
+  await playing('playing');
+  await rightClick('#songs [data-name="Pluie fine"]');
+  check('clic droit sur une piste', (await menuItems()).join() === 'play,enqueue,priority,playlist,excerpt,favorite,artwork,sheet,share,move,delete', await menuItems());
+  // Pochette choisie : gardée dans Omnivia, le fichier ne change pas.
+  writeFileSync(join(root, 'ailleurs', 'venu.png'), png(50));
+  const track = readFileSync(join(root, 'Musique', 'court.wav'));
+  await click('#menu-artwork');
+  await until('return !!document.querySelector(\'#songs [data-name="Pluie fine"] .disc img\')?.naturalWidth', 'pochette sur le disque');
+  check('fichier musical inchangé par la pochette', readFileSync(join(root, 'Musique', 'court.wav')).equals(track));
+  // Extrait : la musique se met en pause, puis reprend.
+  await act('Pluie fine', 'excerpt');
+  await until('return document.querySelector("#capsule")?.dataset.state === "paused" || document.querySelector("#banner").textContent.includes("extrait")', 'extrait lancé');
+  await sleep(500);
+  // Arrêté à la main s’il joue encore ; illisible ici, il s’est déjà refermé.
+  await js('document.querySelector(\'#songs [id^=excerpt-][aria-pressed="true"]\')?.click()');
+  await playing('playing');
+  check('la musique reprend après l’extrait', (await count('#songs [id^=excerpt-][aria-pressed="true"]')) === 0);
+  await click('#tab-now');
+  await until('return document.querySelectorAll("#queue li.song").length === 3', 'liste');
   await click('#queue-remove-2');
   await until('return document.querySelectorAll("#queue li.song").length === 2', 'piste retirée de la liste');
   await click('#player-stop');
@@ -474,7 +603,7 @@ try {
   await appears('#playlist-name', 'onglet playlists');
   await type('#playlist-name', 'Route <b>');
   await click('#create');
-  await says('#playlist-title', 'Route <b> · 0', 'playlist créée');
+  await says('#playlist-title', 'Route <b>0 piste', 'playlist créée');
   await type('#playlist-name', 'route <b>');
   await click('#create');
   await says('#banner', 'porte déjà ce nom', 'doublon de nom refusé');
@@ -482,8 +611,8 @@ try {
   for (const name of ['Le canal', 'Matin calme', 'Pluie fine']) {
     await appears(`#songs [data-name="${name}"]`, name);
     await js('document.querySelector(`#songs [data-name="${arguments[0]}"] [id^=add-]`).click()', name);
-    await appears('.choices [data-playlist]', 'choix de playlist');
-    await click('.choices [data-playlist]');
+    await appears('#choose-playlist [data-playlist]', 'choix de playlist');
+    await click('#choose-playlist [data-playlist]');
     await says('#banner', 'Ajoutée', 'ajout');
     await js('document.querySelector("#banner").replaceChildren()');
   }
@@ -498,15 +627,17 @@ try {
   await click('#rename');
   await type('#rename-to', 'Calme');
   await click('#rename-save');
-  await says('#playlist-title', 'Calme · 2', 'playlist renommée');
+  await says('#playlist-title', 'Calme2 piste', 'playlist renommée');
   await click('#play-playlist');
   await title('Pluie fine');
+  await shot('playlists');
+  await click('#tab-now');
+  await appears('#repeat', 'commandes de lecture');
   await click('#repeat');
   await click('#repeat'); // « une piste », gardé pour la playlist
   await until('return document.querySelector("#repeat")?.dataset.mode === "one"', 'répéter la piste');
-  await shot('playlists');
   await click('#player-stop');
-  check('aucun balisage injecté dans les playlists', (await count('#view b b')) === 0);
+  check('aucun balisage injecté dans les playlists', (await count('#view :is(b, h2, span) b')) === 0);
   check('aucune erreur dans le lecteur', (await js('return errors.length')) === 0, await js('return errors.join(" | ")'));
   await close();
 
@@ -518,12 +649,33 @@ try {
   await until('return document.querySelectorAll("#playlist li.song").length === 2', 'playlist retrouvée');
   check('ordre conservé', JSON.stringify(await rows('#playlist')) === JSON.stringify(['Pluie fine', 'Le canal']), await rows('#playlist'));
   await click('#play-playlist');
+  await playing('playing');
+  await click('#tab-now');
   await until('return document.querySelector("#repeat")?.dataset.mode === "one"', 'préférence retrouvée');
   await click('#player-stop');
+  await click('#tab-playlists');
+  await appears('#delete', 'retour aux playlists');
   await click('#delete');
   await click('#confirm-ok');
   await appears('#playlist-name', 'playlist supprimée');
   await until('return !document.querySelector("#playlist")', 'plus de playlist');
+  // Sans playlist, « Ajouter à une playlist » propose d’en créer une.
+  await click('#tab-songs');
+  await appears('#songs [data-name="Le canal"]', 'pistes');
+  await js('document.querySelector(\'#songs [data-name="Le canal"] [id^=add-]\').click()');
+  await appears('#new-playlist', 'fenêtre de création');
+  check('rien d’autre à choisir', (await count('#choose-playlist')) === 0);
+  await type('#new-playlist', 'Première');
+  await shot('premiere-playlist');
+  await click('#create-and-add');
+  await says('#banner', 'Première', 'playlist créée avec la piste');
+  await click('#tab-playlists');
+  await until('return document.querySelectorAll("#playlist li.song").length === 1', 'piste dans la nouvelle playlist');
+  await click('#playlist-cover');
+  await appears('#playlist-cover-remove', 'pochette de playlist');
+  await until('return !!document.querySelector(".cover-large img")?.naturalWidth', 'pochette affichée');
+  await click('#playlist-cover-remove');
+  await until('return !document.querySelector("#playlist-cover-remove")', 'pochette retirée');
   check('fichiers intacts', existsSync(join(root, 'Musique', 'court.wav')) && existsSync(join(root, 'Musique', 'Aurores', 'un.wav')));
   await close();
 
@@ -626,7 +778,7 @@ try {
   await shot('deplacer');
   check('rien n’a bougé au conflit', existsSync(file('Retouche/photo.png')) && readFileSync(file('Cible/photo.png')).equals(png(30)));
   await click('#move-confirm');
-  await says('#banner', '1 fichier(s) déplacé(s)', 'déplacement');
+  await says('#banner', '1 fichier déplacé', 'déplacement');
   check('déplacé sous le nouveau nom, sans écraser', existsSync(file('Cible/photo 2.png')) && !existsSync(file('Retouche/photo.png')) && readFileSync(file('Cible/photo.png')).equals(png(30)));
   await appears('#delete', 'fiche après déplacement');
   await click('#delete');
@@ -650,16 +802,38 @@ try {
   await click('#add-confirm');
   await appears('[data-name="venu.png"]', 'fichier ajouté à l’album');
   check('déplacé dans l’album', existsSync(file('Retouche/venu.png')) && !existsSync(join(root, 'ailleurs', 'venu.png')));
+  // Une sélection annulée aussitôt rend la Capsule à la lecture en cours.
+  await js('document.querySelector("#select").click(); const wait = setInterval(() => { const cancel = document.querySelector("#select-cancel"); if (cancel) { clearInterval(wait); cancel.click(); } }, 5)');
+  await sleep(1200);
+  check('sélection annulée aussitôt', await js('return !document.querySelector("#selection") && !!document.querySelector("#player-toggle") && !!document.querySelector("#select")'));
   await click('#select');
   await click('[data-name="autre.png"]');
   await click('[data-name="venu.png"]');
-  check('deux sélectionnés', (await text('#selection')).includes('2 fichier(s)'), await text('#selection'));
+  check('deux sélectionnés', (await text('#selection')).includes('2 fichiers'), await text('#selection'));
   await shot('selection');
   await click('#select-delete');
   await click('#trash-file');
-  await says('#banner', '2 fichier(s) envoyé(s)', 'suppression groupée');
+  await says('#banner', '2 fichiers envoyés', 'suppression groupée');
   check('les deux dans la Corbeille', ['autre.png', 'venu.png'].every((name) => existsSync(join(root, 'corbeille', name))));
   check('aucun balisage ni erreur dans les nouveaux écrans', (await js('return errors.length')) === 0, await js('return errors.join(" | ")'));
+  await close();
+
+  // « Ouvrir avec » : un fichier hors bibliothèque s’affiche sans y entrer ; un second rejoint la même fenêtre.
+  writeFileSync(join(root, 'ailleurs', 'dehors.png'), png(120));
+  writeFileSync(join(root, 'ailleurs', 'air.wav'), wav(20, 'Venu d’ailleurs', 'Inconnu', 'Rien'));
+  await sleep(500);
+  await open([join(root, 'ailleurs', 'dehors.png')]);
+  await appears('#viewer', 'fichier ouvert au démarrage');
+  await until(shownImage, 'image hors bibliothèque affichée');
+  check('ouvert sans entrer dans la bibliothèque', (await text('#viewer-name')).includes('dehors.png') && (await text('#info')).includes('ne fait pas partie') && (await count('#delete, #favorite, #open-sheet')) === 0, await text('#info'));
+  await shot('ouvrir-avec');
+  const second = spawn(app, [join(root, 'ailleurs', 'air.wav')], { env, stdio: 'ignore' });
+  await title('Venu d’ailleurs');
+  await playing('playing');
+  second.kill();
+  await click('[data-view-id="images"]');
+  await appears('#library', 'bibliothèque');
+  check('bibliothèque inchangée', (await count('#library [data-name="dehors.png"]')) === 0);
   await close();
 
   // Fermeture de la fenêtre : avec puis sans musique (programme lancé sans WebDriver).
@@ -696,7 +870,7 @@ try {
   await close().catch(() => {});
   await sleep(1000);
   await open();
-  check('base neuve au démarrage suivant', (await text('#view')).includes('3 actif(s) sur 3'), await text('#view'));
+  check('base neuve au démarrage suivant', (await text('#view')).includes('3 actifs sur 3'), await text('#view'));
   await close();
 } catch (error) {
   check('déroulement', false, error.message);

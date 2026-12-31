@@ -1,11 +1,14 @@
 // Retouche : l’aperçu est calculé par le programme, l’original reste intact.
 import { once } from '../components/dialog.js';
-import { el } from '../components/dom.js';
+import { el, icon } from '../components/dom.js';
 import { control } from '../components/player.js';
+import { empty, loading } from '../components/states.js';
+import { segmented } from '../components/tiles.js';
+import { fill, slider } from '../components/range.js';
 import { t } from '../i18n.js';
 
 const SLIDERS = ['brightness', 'contrast', 'saturation', 'temperature', 'exposure', 'sharpness'];
-const RATIOS = [['free', null], ['1:1', 1], ['4:3', 4 / 3], ['3:2', 3 / 2], ['16:9', 16 / 9]];
+const RATIOS = [['none', undefined], ['free', null], ['1:1', 1], ['4:3', 4 / 3], ['3:2', 3 / 2], ['16:9', 16 / 9]];
 const FORMATS = [['jpeg', 'JPEG'], ['png', 'PNG'], ['webp', 'WebP'], ['tiff', 'TIFF'], ['bmp', 'BMP']];
 const DELAY_MS = 120;
 
@@ -21,8 +24,11 @@ function build(context, host, info) {
   let current = null;
 
   const image = el('img', { alt: t('editor.preview'), id: 'edit-image', draggable: false });
-  const box = el('div', { class: 'crop-box', hidden: true });
-  const frame = el('div', { class: 'crop-frame', id: 'crop-frame' }, image, box);
+  const wait = loading();
+  const box = el('div', { class: 'crop-box', hidden: true, tabIndex: 0, role: 'group', 'aria-label': t('editor.cropBox') });
+  const frame = el('div', { class: 'crop-frame', id: 'crop-frame', hidden: true }, image, box);
+  // Sans aperçu, le navigateur montrerait une image cassée.
+  image.addEventListener('load', () => { wait.remove(); frame.hidden = false; }, { once: true });
 
   const load = async (settings) => {
     const bytes = await context.invoke('edit_preview', { id, edit: settings });
@@ -43,6 +49,7 @@ function build(context, host, info) {
         frame.dataset.shown = String(mine);
       } catch (code) {
         context.actions.warn(t(`error.${code}`));
+        if (frame.hidden) wait.replaceChildren(icon('image'), el('p', {}, t(`error.${code}`)));
       }
     }, DELAY_MS);
   };
@@ -59,8 +66,8 @@ function build(context, host, info) {
     return edit.crop ? [Math.max(1, Math.round(edit.crop.width * w)), Math.max(1, Math.round(edit.crop.height * h))] : [w, h];
   };
 
-  const width = el('input', { type: 'number', class: 'num', id: 'resize-width', min: '1', max: '20000' });
-  const height = el('input', { type: 'number', class: 'num', id: 'resize-height', min: '1', max: '20000' });
+  const width = el('input', { type: 'number', id: 'resize-width', min: '1', max: '20000' });
+  const height = el('input', { type: 'number', id: 'resize-height', min: '1', max: '20000' });
   const sizes = () => {
     const [w, h] = edit.resize ?? kept();
     width.value = String(w);
@@ -82,15 +89,18 @@ function build(context, host, info) {
     if (crop) Object.assign(box.style, { left: `${crop.x * 100}%`, top: `${crop.y * 100}%`, width: `${crop.width * 100}%`, height: `${crop.height * 100}%` });
     sizes();
   };
-  const setRatio = (value, button) => {
-    ratio = value;
-    ratios.querySelectorAll('.btn').forEach((other) => other.classList.toggle('primary', other === button));
-    const [w, h] = turned();
-    // Le plus grand cadre centré de ce format.
-    const wide = value ? Math.min(1, (value * h) / w) : 0.8;
-    const tall = value ? Math.min(1, w / (value * h)) : 0.8;
-    edit.crop = { x: (1 - wide) / 2, y: (1 - tall) / 2, width: wide, height: tall };
+  const setRatio = (value) => {
+    ratio = value ?? null;
     edit.resize = null;
+    if (value === undefined) {
+      edit.crop = null;
+    } else {
+      const [w, h] = turned();
+      // Le plus grand cadre centré de ce format.
+      const wide = value ? Math.min(1, (value * h) / w) : 0.8;
+      const tall = value ? Math.min(1, w / (value * h)) : 0.8;
+      edit.crop = { x: (1 - wide) / 2, y: (1 - tall) / 2, width: wide, height: tall };
+    }
     drawCrop();
   };
 
@@ -128,6 +138,33 @@ function build(context, host, info) {
       edit.crop = { x: x < fx ? fx - w : fx, y: y < fy ? fy - h : fy, width: w, height: h };
     }
     edit.resize = null;
+    // Un cadre dessiné sans format choisi est un cadre libre.
+    if (!ratio) ratios.mark('free');
+    drawCrop();
+  });
+  // Au clavier : flèches pour déplacer le cadre, Maj et flèches pour changer sa taille.
+  box.addEventListener('keydown', (event) => {
+    const step = { ArrowLeft: [-0.02, 0], ArrowRight: [0.02, 0], ArrowUp: [0, -0.02], ArrowDown: [0, 0.02] }[event.key];
+    if (!step || !edit.crop) return;
+    event.preventDefault();
+    let { x, y, width: w, height: h } = edit.crop;
+    if (event.shiftKey) {
+      const [iw, ih] = turned();
+      const limit = (value, room) => Math.min(room, Math.max(0.05, value));
+      if (ratio) {
+        const perWidth = iw / (ratio * ih);
+        w = Math.min(limit(w + step[0] + step[1], 1 - x), (1 - y) / perWidth);
+        h = w * perWidth;
+      } else {
+        w = limit(w + step[0], 1 - x);
+        h = limit(h + step[1], 1 - y);
+      }
+      edit.resize = null;
+    } else {
+      x = Math.min(1 - w, Math.max(0, x + step[0]));
+      y = Math.min(1 - h, Math.max(0, y + step[1]));
+    }
+    edit.crop = { x, y, width: w, height: h };
     drawCrop();
   });
   ['pointerup', 'pointercancel'].forEach((name) => frame.addEventListener(name, () => { drag = null; }));
@@ -137,22 +174,24 @@ function build(context, host, info) {
     // Le cadre ne suit pas une rotation ou un retournement : on repart sans.
     edit.crop = null;
     edit.resize = null;
+    ratio = null;
+    ratios.mark('none');
     drawCrop();
     preview();
   };
 
   const sliders = SLIDERS.map((name) => {
-    const input = el('input', { type: 'range', id: `edit-${name}`, min: name === 'sharpness' ? '0' : '-100', max: '100', step: '1', value: '0' });
+    const input = slider({ id: `edit-${name}`, min: name === 'sharpness' ? '0' : '-100', max: '100', step: '1', value: '0' });
     const value = el('span', { class: 'meta' }, '0');
     input.addEventListener('input', () => { edit[name] = Number(input.value); value.textContent = input.value; preview(); });
-    return { input, value, node: el('label', { class: 'slider' }, el('span', { class: 'player-row start' }, el('span', { class: 'grow' }, t(`editor.${name}`)), value), input) };
+    return { input, value, node: el('label', { class: 'slider' }, el('span', {}, t(`editor.${name}`), value), input) };
   });
 
-  const ratios = el('div', { class: 'player-row start' },
-    ...RATIOS.map(([label, value]) => el('button', { type: 'button', class: 'btn', 'data-ratio': label, onclick: (event) => setRatio(value, event.currentTarget) }, label === 'free' ? t('editor.free') : label)),
-    el('button', { type: 'button', class: 'btn ghost', id: 'no-crop', onclick: () => { edit.crop = null; edit.resize = null; drawCrop(); } }, t('editor.noCrop')));
+  const labels = { none: t('editor.noCrop'), free: t('editor.free') };
+  const ratios = segmented(RATIOS.map(([label]) => [label, labels[label] ?? label]), 'none',
+    (label) => setRatio(RATIOS.find(([other]) => other === label)[1]), { label: t('editor.crop'), name: 'data-ratio' });
 
-  const compare = el('button', { type: 'button', class: 'btn', id: 'compare' }, t('editor.compare'));
+  const compare = el('button', { type: 'button', class: 'btn ghost', id: 'compare' }, icon('image'), t('editor.compare'));
   let comparing = false;
   const see = async () => {
     if (comparing) return;
@@ -173,8 +212,8 @@ function build(context, host, info) {
   const reset = () => {
     edit = neutral();
     ratio = null;
-    ratios.querySelectorAll('.btn').forEach((b) => b.classList.remove('primary'));
-    sliders.forEach(({ input, value }) => { input.value = '0'; value.textContent = '0'; });
+    ratios.mark('none');
+    sliders.forEach(({ input, value }) => { input.value = '0'; fill(input); value.textContent = '0'; });
     drawCrop();
     preview();
   };
@@ -189,41 +228,42 @@ function build(context, host, info) {
     context.actions.notify([t('editor.saved', { name: saved.name }), ...saved.warnings.map((w) => t(`warning.${w}`))].join(' '));
   };
 
-  const card = (title, ...children) => el('section', { class: 'card' }, el('h3', {}, title), ...children);
-  host.replaceChildren(
-    el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn', id: 'back', onclick: context.closeTool }, t('action.back'))),
-    el('div', { class: 'editor' },
-      el('section', { class: 'card' }, el('h2', {}, info.name), el('div', { class: 'crop-area' }, frame),
-        el('div', { class: 'player-row start' }, compare, el('button', { type: 'button', class: 'btn ghost', id: 'reset', onclick: reset }, t('editor.reset')))),
-      el('div', { class: 'stack' },
-        card(t('editor.shape'),
-          el('div', { class: 'player-row start' },
-            control('turn-left', 'rotate-left', t('editor.turnLeft'), () => shape(() => { edit.turns = (edit.turns + 3) % 4; })),
-            control('turn-right', 'rotate-right', t('editor.turnRight'), () => shape(() => { edit.turns = (edit.turns + 1) % 4; })),
-            control('flip-h', 'flip-h', t('editor.flipHorizontal'), () => shape(() => { edit.flip_horizontal = !edit.flip_horizontal; })),
-            control('flip-v', 'flip-v', t('editor.flipVertical'), () => shape(() => { edit.flip_vertical = !edit.flip_vertical; }))),
-          el('p', { class: 'meta' }, t('editor.cropHelp')),
-          ratios),
-        card(t('editor.adjust'), ...sliders.map((s) => s.node)),
-        card(t('editor.saveTitle'),
-          el('div', { class: 'player-row start' },
-            el('label', { class: 'field' }, el('span', {}, t('editor.width')), width),
-            el('label', { class: 'field' }, el('span', {}, t('editor.height')), height)),
-          el('p', { class: 'meta' }, t('editor.proportions')),
-          el('label', { class: 'field' }, el('span', {}, t('editor.format')), format),
-          el('label', { class: 'field' }, el('span', {}, t('editor.copyName')), name),
-          el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn primary', id: 'edit-save', onclick: once(save) }, t('editor.save'))),
-          el('p', { class: 'meta' }, t('editor.safe'))))));
+  const card = (title, ...children) => el('section', { class: 'card' }, el('h2', {}, title), ...children);
+  context.header({ subtitle: info.name });
+  host.replaceChildren(el('div', { class: 'workshop' },
+    el('div', { class: 'workshop-main' },
+      el('div', { class: 'toolbar', role: 'toolbar', 'aria-label': t('editor.shape') },
+        control('turn-left', 'rotate-left', t('editor.turnLeft'), () => shape(() => { edit.turns = (edit.turns + 3) % 4; })),
+        control('turn-right', 'rotate-right', t('editor.turnRight'), () => shape(() => { edit.turns = (edit.turns + 1) % 4; })),
+        control('flip-h', 'flip-h', t('editor.flipHorizontal'), () => shape(() => { edit.flip_horizontal = !edit.flip_horizontal; })),
+        control('flip-v', 'flip-v', t('editor.flipVertical'), () => shape(() => { edit.flip_vertical = !edit.flip_vertical; })),
+        el('hr'),
+        control('reset', 'reset', t('editor.reset'), reset)),
+      el('div', { class: 'crop-area' }, wait, frame),
+      el('div', { class: 'actions' }, compare)),
+    el('div', { class: 'stack' },
+      card(t('editor.crop'), el('div', { class: 'crop-ratios' }, ratios), el('p', { class: 'meta' }, t('editor.cropHelp'))),
+      card(t('editor.adjust'), ...sliders.map((s) => s.node)),
+      card(t('editor.saveTitle'),
+        el('div', { class: 'pair' },
+          el('label', { class: 'field' }, el('span', {}, t('editor.width')), width),
+          el('label', { class: 'field' }, el('span', {}, t('editor.height')), height)),
+        el('p', { class: 'meta' }, t('editor.proportions')),
+        el('label', { class: 'field' }, el('span', {}, t('editor.format')), format),
+        el('label', { class: 'field' }, el('span', {}, t('editor.copyName')), name),
+        el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn primary', id: 'edit-save', onclick: once(save) }, t('editor.save'))),
+        el('p', { class: 'meta' }, t('editor.safe'))))));
   sizes();
   preview();
 }
 
 export default {
   render: (context) => {
-    const host = el('div', { class: 'stack' });
+    context.header({ title: t('files.edit'), subtitle: '' });
+    const host = el('div', { class: 'stack' }, loading());
     context.actions.call('edit_open', { id: context.tool.id }).then((info) => {
       if (info) build(context, host, info);
-      else host.replaceChildren(el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn', id: 'back', onclick: context.closeTool }, t('action.back'))));
+      else host.replaceChildren(empty('image', t('error.unreadable')));
     });
     return [host];
   },

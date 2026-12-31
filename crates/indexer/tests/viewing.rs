@@ -93,3 +93,33 @@ fn diaporama_recursif_et_reprise() {
     assert_eq!(resume(58_000), 0);
     let _ = fs::remove_dir_all(base);
 }
+
+#[test]
+fn fichier_retrouve_par_son_chemin() {
+    let base = std::env::temp_dir().join(format!("omnivia-chemin-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&base);
+    let media = base.join("media");
+    fs::create_dir_all(media.join("Été")).expect("dossiers");
+    for (path, content) in [("photo.jpg", "a"), ("Été/photo.jpg", "b")] {
+        fs::write(media.join(path), content).expect("écriture");
+    }
+    let store = Store::open(&base.join("omnivia.sqlite")).expect("base");
+    store.add_custom_root(&media).expect("emplacement");
+    let inside = media.join("Été").join("photo.jpg");
+    assert_eq!(store.find_file(&inside).expect("recherche"), None);
+    let engine = Engine::new(store);
+    engine
+        .inventory(&Scope::All, &AtomicBool::new(false), &AtomicU64::new(0))
+        .expect("inventaire");
+    let store = engine.store();
+    let id = store.find_file(&inside).expect("recherche").expect("connu");
+    assert_eq!(store.file(id).expect("fichier").path, inside);
+    if cfg!(windows) {
+        let shouted = media.join("Été").join("PHOTO.JPG");
+        assert_eq!(store.find_file(&shouted).expect("recherche"), Some(id));
+    }
+    let outside = base.join("photo.jpg");
+    assert_eq!(store.find_file(&outside).expect("recherche"), None);
+    drop(engine);
+    fs::remove_dir_all(&base).expect("nettoyage");
+}

@@ -229,9 +229,42 @@ pub async fn remove_from_album(app: AppHandle, ids: Vec<i64>) -> Answer<Batch> {
     .await
 }
 
+/// Retire des fichiers de la bibliothèque sans toucher au disque.
+#[tauri::command]
+pub async fn hide_files(app: AppHandle, ids: Vec<i64>) -> Answer<Batch> {
+    let handle = app.clone();
+    let result = batch(app, ids, |store, id| match store.hide(id) {
+        // Déjà partie avec une autre copie du même contenu.
+        Err(omnivia_store::Error::NotFound) if id > 0 => Ok(()),
+        done => Ok(done?),
+    })
+    .await;
+    crate::commands::reload(&handle.state::<crate::Library>());
+    result
+}
+
 #[tauri::command]
 pub async fn trash_files(app: AppHandle, ids: Vec<i64>) -> Answer<Batch> {
     batch(app, ids, |store, id| ops::trash_file(store, id, &trash)).await
+}
+
+/// Une image choisie par l’utilisateur, pour servir de pochette.
+pub fn choose_image(app: &AppHandle) -> Option<PathBuf> {
+    if cfg!(debug_assertions) {
+        if let Some(list) = std::env::var_os("OMNIVIA_TEST_PICK") {
+            return std::env::split_paths(&list).next();
+        }
+    }
+    app.dialog()
+        .file()
+        .add_filter(
+            "Images",
+            &[
+                "jpg", "jpeg", "png", "webp", "bmp", "gif", "tif", "tiff", "heic",
+            ],
+        )
+        .blocking_pick_file()
+        .and_then(|file| file.into_path().ok())
 }
 
 fn choose(app: &AppHandle) -> Vec<PathBuf> {

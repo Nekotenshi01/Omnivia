@@ -5,13 +5,13 @@ import { t } from '../i18n.js';
 export const badge = (kind, text) => el(
   'span',
   { class: kind ? `badge is-${kind}` : 'badge' },
-  icon(kind === 'success' ? 'check' : kind === 'error' ? 'error' : 'alert'),
+  icon(kind === 'success' ? 'check' : kind === 'error' ? 'error' : kind ? 'alert' : 'minus'),
   text,
 );
 
-export const loading = () => el('div', { class: 'card state', role: 'status', 'aria-busy': 'true' }, icon('clock'), el('p', {}, t('state.loading')));
+export const loading = () => el('div', { class: 'empty', role: 'status', 'aria-busy': 'true' }, icon('clock'), el('p', {}, t('state.loading')));
 
-export const empty = (iconName, message, ...actions) => el('div', { class: 'card state stagger' }, icon(iconName), el('p', {}, message), ...actions);
+export const empty = (iconName, message, ...actions) => el('div', { class: 'empty', 'data-enter': '' }, icon(iconName), el('p', {}, message), ...actions);
 
 export const banner = (kind, message) => el(
   'div',

@@ -3,10 +3,11 @@
 
 mod backend;
 mod convert;
+pub mod spectrum;
 
 use std::path::PathBuf;
 
-use omnivia_core::queue::{Queue, Repeat};
+use omnivia_core::queue::{Fact, Queue, Repeat, Shuffle};
 use serde::Serialize;
 
 pub use backend::{system, Backend, Command, Refused, Sink};
@@ -25,6 +26,18 @@ pub struct Track {
     pub duration_ms: i64,
 }
 
+/// Une piste mise en attente : elle passe avant la suite de la liste.
+#[derive(Debug, Clone, Serialize)]
+pub struct Waiting {
+    #[serde(flatten)]
+    pub track: Track,
+    /// Les prioritaires passent avant les autres pistes en attente.
+    pub priority: bool,
+    /// Mise en file par l’utilisateur, et pas seulement rendue prioritaire.
+    #[serde(skip)]
+    queued: bool,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum State {
@@ -38,18 +51,22 @@ pub enum State {
 pub struct Snapshot {
     pub state: State,
     pub track: Option<Track>,
-    /// Indice de la piste dans la file.
+    /// Indice de la piste dans la liste ; absent pour une piste venue de la file d’attente.
     pub index: Option<usize>,
     pub position_ms: i64,
     pub duration_ms: i64,
     pub volume: f64,
-    pub shuffle: bool,
+    pub shuffle: Shuffle,
     pub repeat: Repeat,
     /// Playlist d’où vient la file.
     pub playlist: Option<i64>,
     /// Titre de la dernière piste illisible.
     pub unreadable: Option<String>,
-    /// Change quand la file change.
+    /// Identifiants des pistes prioritaires en attente.
+    pub priority: Vec<i64>,
+    /// Nombre de pistes en attente, prioritaires comprises.
+    pub waiting: usize,
+    /// Change quand la liste ou la file d’attente change.
     pub revision: u64,
 }
 
@@ -58,6 +75,10 @@ pub struct Controller {
     converter: Option<Converter>,
     queue: Queue,
     tracks: Vec<Track>,
+    /// File d’attente, prioritaires en tête.
+    waiting: Vec<Waiting>,
+    /// Piste sortie de la file d’attente ; la liste reprend après elle.
+    detour: Option<Track>,
     state: State,
     volume: f64,
     playlist: Option<i64>,
@@ -75,6 +96,8 @@ impl Controller {
             converter,
             queue: Queue::new(seed),
             tracks: Vec::new(),
+            waiting: Vec::new(),
+            detour: None,
             state: State::Stopped,
             volume: 1.0,
             playlist: None,
@@ -97,8 +120,8 @@ impl Controller {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        let index = self.queue.index();
-        let track = index.map(|i| self.tracks[i].clone());
+        let index = self.queue.index().filter(|_| self.detour.is_none());
+        let track = self.current().cloned();
         let loaded = self.state != State::Stopped;
         let known = track.as_ref().map_or(0, |t| t.duration_ms);
         Snapshot {
@@ -119,12 +142,33 @@ impl Controller {
             repeat: self.queue.repeat,
             playlist: self.playlist,
             unreadable: self.unreadable.clone(),
+            priority: self
+                .waiting
+                .iter()
+                .filter(|w| w.priority)
+                .map(|w| w.track.id)
+                .collect(),
+            waiting: self.waiting.len(),
             revision: self.revision,
         }
     }
 
     /// Remplace la file et lit la piste `start`.
     pub fn play_tracks(&mut self, tracks: Vec<Track>, start: usize, playlist: Option<i64>) {
+        let shuffle = self.queue.shuffle();
+        self.play_list(tracks, Some(start), playlist, shuffle, Vec::new());
+    }
+
+    /// Comme [`Self::play_tracks`], avec un ordre d’écoute ; sans `start`, la
+    /// première piste suit cet ordre. `facts` : voir [`Self::set_shuffle`].
+    pub fn play_list(
+        &mut self,
+        tracks: Vec<Track>,
+        start: Option<usize>,
+        playlist: Option<i64>,
+        shuffle: Shuffle,
+        facts: Vec<Fact>,
+    ) {
         if tracks.is_empty() {
             return;
         }
@@ -132,7 +176,12 @@ impl Controller {
         let ranks = (0..).take(tracks.len()).collect();
         self.tracks = tracks;
         self.playlist = playlist;
-        self.queue.load(ranks, start);
+        self.detour = None;
+        self.queue.load(ranks, start.unwrap_or(0));
+        self.set_shuffle(shuffle, facts);
+        if start.is_none() {
+            self.queue.begin();
+        }
         self.failures = 0;
         self.unreadable = None;
         self.revision += 1;
@@ -140,7 +189,94 @@ impl Controller {
     }
 
     fn current(&self) -> Option<&Track> {
-        self.queue.index().map(|i| &self.tracks[i])
+        self.detour
+            .as_ref()
+            .or_else(|| self.queue.index().map(|i| &self.tracks[i]))
+    }
+
+    /// Passe à la suite : la file d’attente d’abord, puis la liste. `asked` :
+    /// demandé par l’utilisateur, et non par la fin de la piste.
+    fn step(&mut self, asked: bool) -> bool {
+        if !self.waiting.is_empty() {
+            self.detour = Some(self.waiting.remove(0).track);
+            self.revision += 1;
+            return true;
+        }
+        let next = if asked {
+            self.queue.forward()
+        } else {
+            self.queue.advance()
+        };
+        if next.is_some() {
+            self.detour = None;
+        }
+        next.is_some()
+    }
+
+    pub fn waiting(&self) -> &[Waiting] {
+        &self.waiting
+    }
+
+    /// Ajoute à la fin de la file d’attente.
+    pub fn enqueue(&mut self, tracks: Vec<Track>) {
+        self.waiting.extend(tracks.into_iter().map(|track| Waiting {
+            track,
+            priority: false,
+            queued: true,
+        }));
+        self.revision += 1;
+    }
+
+    /// Rend une piste prioritaire, après celles qui le sont déjà ; ou l’annule.
+    pub fn toggle_priority(&mut self, track: Track) {
+        self.revision += 1;
+        let found = self.waiting.iter().position(|w| w.track.id == track.id);
+        let old = found.map(|i| self.waiting.remove(i));
+        let queued = old.as_ref().is_some_and(|w| w.queued);
+        let priority = !old.is_some_and(|w| w.priority);
+        // Ajoutée à la file avant d’être prioritaire, elle y garde une place.
+        if priority || queued {
+            let at = self.waiting.iter().filter(|w| w.priority).count();
+            self.waiting.insert(
+                at,
+                Waiting {
+                    track,
+                    priority,
+                    queued,
+                },
+            );
+        }
+    }
+
+    /// Reporte un favori ajouté ou retiré dans l’ordre d’écoute en cours.
+    pub fn set_favorite(&mut self, id: i64, favorite: bool) {
+        for (index, track) in self.tracks.iter().enumerate() {
+            if track.id == id {
+                self.queue.set_favorite(index, favorite);
+            }
+        }
+    }
+
+    pub fn dequeue(&mut self, index: usize) {
+        if index < self.waiting.len() {
+            self.waiting.remove(index);
+            self.revision += 1;
+        }
+    }
+
+    pub fn clear_waiting(&mut self) {
+        self.waiting.clear();
+        self.revision += 1;
+    }
+
+    /// Lit tout de suite une piste de la file d’attente.
+    pub fn play_waiting(&mut self, index: usize) {
+        if index < self.waiting.len() {
+            self.failures = 0;
+            self.detour = Some(self.waiting.remove(index).track);
+            self.revision += 1;
+            self.open();
+        }
     }
 
     /// Charge la piste courante et la lit.
@@ -181,9 +317,12 @@ impl Controller {
             }
         }
         self.unreadable = Some(track.title);
-        self.failures += 1;
-        // Une file entièrement illisible ne tourne pas sans fin.
-        if self.failures < self.tracks.len() && self.queue.forward().is_some() {
+        // Une liste entièrement illisible ne tourne pas sans fin ; la file
+        // d’attente, elle, se vide.
+        let waited = self.detour.is_some();
+        self.failures += usize::from(!waited);
+        let more = waited || !self.waiting.is_empty() || self.failures < self.tracks.len();
+        if more && self.step(true) {
             self.open();
         } else {
             self.stop();
@@ -196,8 +335,7 @@ impl Controller {
             State::Paused => Some(false),
             State::Stopped => None,
         };
-        if let Some(i) = self.queue.index() {
-            let track = &self.tracks[i];
+        if let Some(track) = self.current().cloned() {
             self.backend.describe(&track.title, &track.artist, playing);
         }
     }
@@ -211,7 +349,7 @@ impl Controller {
             self.failed();
         } else if self.backend.take_ended() {
             self.failures = 0;
-            if self.queue.advance().is_some() {
+            if self.step(false) {
                 self.open();
             } else {
                 self.stop();
@@ -228,7 +366,9 @@ impl Controller {
             }
             State::Stopped => {
                 self.failures = 0;
-                self.open();
+                if self.current().is_some() || self.step(true) {
+                    self.open();
+                }
             }
             State::Playing => {}
         }
@@ -259,14 +399,23 @@ impl Controller {
 
     pub fn next(&mut self) {
         self.failures = 0;
-        if self.queue.forward().is_some() {
+        if self.step(true) {
             self.open();
         }
     }
 
     pub fn previous(&mut self) {
         self.failures = 0;
-        if self.queue.backward().is_some() {
+        // Depuis la file d’attente, on revient à la piste qu’elle a suivie.
+        let back = match self.detour.take() {
+            Some(track) if self.tracks.is_empty() => {
+                self.detour = Some(track);
+                true
+            }
+            Some(_) => true,
+            None => self.queue.backward().is_some(),
+        };
+        if back {
             self.open();
         }
     }
@@ -275,6 +424,7 @@ impl Controller {
     pub fn select(&mut self, index: usize) {
         self.failures = 0;
         if self.queue.select(index).is_some() {
+            self.detour = None;
             self.open();
         }
     }
@@ -283,15 +433,9 @@ impl Controller {
         if index >= self.tracks.len() {
             return;
         }
-        let current = self.queue.index() == Some(index);
+        let current = self.detour.is_none() && self.queue.index() == Some(index);
         self.queue.remove(index);
         self.tracks.remove(index);
-        // Les rangs suivants ont glissé d’une place.
-        let ranks: Vec<i64> = (0..).take(self.tracks.len()).collect();
-        let keep = self.queue.index();
-        let shuffled = self.queue.shuffle();
-        self.queue.load(ranks, keep.unwrap_or(0));
-        self.queue.set_shuffle(shuffled);
         self.revision += 1;
         if current && self.state != State::Stopped {
             self.open();
@@ -311,7 +455,9 @@ impl Controller {
         }
     }
 
-    pub fn set_shuffle(&mut self, shuffle: bool) {
+    /// `facts` : écoutes et favoris des pistes de [`Self::tracks`], dans cet ordre.
+    pub fn set_shuffle(&mut self, shuffle: Shuffle, facts: Vec<Fact>) {
+        self.queue.set_facts(facts);
         self.queue.set_shuffle(shuffle);
     }
 

@@ -2,7 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use omnivia_core::exclusion::ExclusionKind;
-use omnivia_core::settings::{Settings, Theme};
+use omnivia_core::settings::{Accent, Settings, Theme};
 use omnivia_store::{Error, Origin, Store};
 
 struct Scratch(PathBuf);
@@ -38,7 +38,7 @@ fn reglages_emplacements_et_exclusions_persistent() {
         assert_eq!(store.settings().expect("défaut"), Settings::default());
         let settings = Settings {
             theme: Theme::Light,
-            accent_hue: 215,
+            accent: Accent::from("#0a8f8f".to_owned()),
             ..Settings::default()
         };
         store.save_settings(settings).expect("réglages");
@@ -49,7 +49,10 @@ fn reglages_emplacements_et_exclusions_persistent() {
     }
     let store = scratch.open();
     let settings = store.settings().expect("relecture");
-    assert_eq!((settings.theme, settings.accent_hue), (Theme::Light, 215));
+    assert_eq!(
+        (settings.theme, String::from(settings.accent)),
+        (Theme::Light, "#0a8f8f".to_owned())
+    );
     let roots = store.roots().expect("emplacements");
     assert_eq!(roots.len(), 1);
     assert!(roots[0].available && roots[0].display.contains("Été 2024 📷"));

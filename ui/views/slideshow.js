@@ -1,10 +1,11 @@
 // Diaporama d’un album : préparation, puis défilement.
+import { command } from '../components/capsule.js';
 import { el, icon } from '../components/dom.js';
-import { control, isFullscreen, keepFullscreen, setFullscreen } from '../components/player.js';
+import { segmented } from '../components/tiles.js';
+import { isFullscreen, keepFullscreen, setFullscreen } from '../components/player.js';
 import { t } from '../i18n.js';
 
 const DELAYS = [3, 5, 10, 20];
-const IDLE_MS = 3000;
 const choice = { recursive: true, order: 'name', delay: 5 };
 
 const shuffle = (list) => {
@@ -16,21 +17,11 @@ const shuffle = (list) => {
   return out;
 };
 
-function segmented(label, id, options, current, onPick) {
-  const box = el('div', { class: 'segmented', role: 'group', id });
-  const mark = (value) => box.querySelectorAll('button').forEach((b) => {
-    const on = b.dataset.value === String(value);
-    b.classList.toggle('is-active', on);
-    b.setAttribute('aria-pressed', String(on));
-  });
-  box.append(...options.map(([value, text]) => el('button', { type: 'button', 'data-value': String(value), onclick: () => { onPick(value); mark(value); window.dispatchEvent(new Event('resize')); } }, text)));
-  mark(current);
-  return el('div', { class: 'setting-row' }, el('b', {}, label), box);
-}
+const row = (label, control) => el('div', { class: 'setting-row' }, el('b', {}, label), control);
 
 function setup(context) {
   const count = el('p', { class: 'meta', id: 'slide-count', role: 'status' });
-  const start = el('button', { type: 'button', class: 'btn primary', id: 'start', disabled: true }, t('slideshow.start'));
+  const start = el('button', { type: 'button', class: 'btn primary', id: 'start', disabled: true }, icon('play'), t('slideshow.start'));
   let request = 0;
   const refresh = async () => {
     const mine = ++request;
@@ -39,44 +30,63 @@ function setup(context) {
     if (mine !== request || !slides) return;
     count.textContent = t('slideshow.count', { count: slides.length });
     start.disabled = !slides.length;
-    start.onclick = () => context.runSlideshow(choice.order === 'random' ? shuffle(slides) : slides);
+    start.onclick = () => context.runSlideshow(slides, choice.order === 'random');
   };
   const sub = el('button', { type: 'button', class: choice.recursive ? 'switch is-active' : 'switch', role: 'switch', id: 'recursive', 'aria-checked': String(choice.recursive), 'aria-label': t('slideshow.recursive') });
-  // Le design system ne prend en charge que les interrupteurs présents au démarrage.
-  sub.addEventListener('click', () => {
-    choice.recursive = !choice.recursive;
-    sub.classList.toggle('is-active', choice.recursive);
-    sub.setAttribute('aria-checked', String(choice.recursive));
-    refresh();
-  });
+  sub.addEventListener('ds:switch', ({ detail }) => { choice.recursive = detail.on; refresh(); });
   refresh();
+  context.header({ title: t('slideshow.open'), subtitle: context.slideshow.name });
   return [el('section', { class: 'card', id: 'slideshow-setup' },
-    el('h2', {}, t('slideshow.title', { name: context.slideshow.name })),
-    el('div', { class: 'setting-row' }, el('b', {}, t('slideshow.recursive')), sub),
-    segmented(t('slideshow.order'), 'order', [['name', t('slideshow.byName')], ['date', t('slideshow.byDate')], ['random', t('slideshow.random')]], choice.order, (value) => { choice.order = value; refresh(); }),
-    segmented(t('slideshow.delay'), 'delay', DELAYS.map((s) => [s, `${s} s`]), choice.delay, (value) => { choice.delay = value; }),
+    row(t('slideshow.recursive'), sub),
+    row(t('slideshow.order'), segmented([['name', t('slideshow.byName')], ['date', t('slideshow.byDate')], ['random', t('slideshow.random')]], choice.order, (value) => { choice.order = value; refresh(); }, { id: 'order', label: t('slideshow.order') })),
+    row(t('slideshow.delay'), segmented(DELAYS.map((s) => [s, `${s} s`]), choice.delay, (value) => { choice.delay = value; }, { id: 'delay', label: t('slideshow.delay') })),
     count,
-    el('div', { class: 'player-row' }, start, el('button', { type: 'button', class: 'btn', id: 'cancel-slideshow', onclick: context.closeSlideshow }, t('action.cancel'))))];
+    el('div', { class: 'actions' }, start))];
 }
 
 function running(context) {
   const ordered = context.slideshow.slides;
-  let list = ordered;
-  let at = 0;
+  let { random } = context.slideshow;
+  let list = random ? shuffle(ordered) : ordered;
+  let at = context.slideshow.at;
   let playing = true;
-  let random = choice.order === 'random';
   let timer = null;
-  let idle = null;
   let done = false;
   const image = el('img', { alt: '' });
-  const broken = el('p', { class: 'meta', id: 'unreadable', hidden: true }, t('viewer.imageUnreadable'));
+  const broken = el('div', { class: 'empty', id: 'unreadable', hidden: true }, icon('image'), el('p', {}, t('viewer.imageUnreadable')));
   const stage = el('div', { class: 'stage', id: 'stage' }, image, broken);
-  const position = el('span', { class: 'meta', id: 'slide-position' });
+  const frame = el('div', { class: 'frame', id: 'slideshow' }, el('div', { class: 'frame-body' }, stage));
+  const quit = () => context.closeSlideshow(list[at]);
+  const fullscreen = () => setFullscreen(context.invoke, frame, !isFullscreen()).then(showCapsule);
   const schedule = () => {
     clearTimeout(timer);
     if (playing && !done) timer = setTimeout(() => go(1), choice.delay * 1000);
   };
-  const show = () => {
+  // La musique accompagne souvent un diaporama : elle se coupe d’ici.
+  const sound = () => { const player = context.player?.state; return player?.track && player.state !== 'stopped' ? player.state : null; };
+  let heard = sound();
+  if (context.player) context.onLeave(context.player.watch(() => { if (heard !== sound()) { heard = sound(); showCapsule(); } }));
+  function showCapsule() {
+    context.capsule('slideshow', {
+      context: [
+        Object.assign(command('quit', 'back', t('action.back')), { className: 'btn icon-only back' }),
+        el('div', { id: 'slide-position' },
+          el('span', { class: 'capsule-title' }, list[at].name),
+          el('span', { class: 'meta' }, t('viewer.position', { index: at + 1, total: list.length }))),
+      ],
+      main: [
+        command('slide-previous', 'left', t('viewer.previous')),
+        command('slide-pause', playing ? 'pause' : 'play', t(playing ? 'viewer.pause' : 'viewer.play'), { round: true }),
+        command('slide-next', 'right', t('viewer.next')),
+      ],
+      tools: [
+        ...(sound() ? [command('slide-music', 'music', t('viewer.music'), { pressed: sound() === 'playing' })] : []),
+        command('slide-random', 'shuffle', t('slideshow.random'), { pressed: random }),
+        command('slide-full', 'full', t('viewer.fullscreen'), { pressed: isFullscreen(), optional: true }),
+      ],
+    }, { quit, 'slide-music': () => context.player.command('toggle'), 'slide-previous': () => go(-1), 'slide-pause': toggle, 'slide-next': () => go(1), 'slide-random': mix, 'slide-full': fullscreen });
+  }
+  function show() {
     const slide = list[at];
     clearTimeout(timer);
     // Le délai court à partir de l’image affichée, pas de la demande.
@@ -85,63 +95,38 @@ function running(context) {
     image.onerror = settle(false);
     image.alt = slide.name;
     image.src = context.source(slide.id, slide.modified);
-    position.textContent = `${slide.name} · ${t('viewer.position', { index: at + 1, total: list.length })}`;
     const next = list[(at + 1) % list.length];
     new Image().src = context.source(next.id, next.modified);
-  };
+    showCapsule();
+  }
   const go = (step) => { at = (at + step + list.length) % list.length; show(); };
-  const pause = control('slide-pause', 'pause', t('viewer.pause'), () => toggle());
-  const toggle = () => {
+  function toggle() {
     playing = !playing;
-    pause.replaceChildren(icon(playing ? 'pause' : 'play'));
-    pause.setAttribute('aria-label', t(playing ? 'viewer.pause' : 'viewer.play'));
-    pause.dataset.tip = pause.getAttribute('aria-label');
+    showCapsule();
     schedule();
-  };
-  const mix = control('slide-random', 'shuffle', t('slideshow.random'), () => {
+  }
+  function mix() {
     random = !random;
     const current = list[at];
     list = random ? shuffle(ordered) : ordered;
     at = list.indexOf(current);
-    mix.setAttribute('aria-pressed', String(random));
-    mix.classList.toggle('primary', random);
     show();
-  });
-  mix.setAttribute('aria-pressed', String(random));
-  mix.classList.toggle('primary', random);
-  const bar = el('div', { class: 'player-bar' }, el('div', { class: 'player-row' },
-    control('slide-previous', 'prev', t('viewer.previous'), () => go(-1)),
-    pause,
-    control('slide-next', 'next', t('viewer.next'), () => go(1)),
-    position,
-    mix,
-    control('slide-full', 'full', t('viewer.fullscreen'), () => setFullscreen(context.invoke, frame, !isFullscreen())),
-    el('button', { type: 'button', class: 'btn', id: 'quit', onclick: context.closeSlideshow }, t('slideshow.quit'))));
-  const frame = el('div', { class: 'player-frame', id: 'slideshow' }, stage, bar);
-  // En plein écran, la barre s’efface quand la souris ne bouge plus.
-  const wake = () => {
-    frame.classList.remove('is-idle');
-    clearTimeout(idle);
-    idle = setTimeout(() => frame.classList.add('is-idle'), IDLE_MS);
-  };
-  frame.addEventListener('pointermove', wake);
-  context.onLeave(() => { done = true; clearTimeout(timer); clearTimeout(idle); });
+  }
+  context.onLeave(() => { done = true; clearTimeout(timer); });
   keepFullscreen(frame);
   context.onKey((key) => {
     const actions = {
       ArrowLeft: () => go(-1),
       ArrowRight: () => go(1),
       ' ': toggle,
-      f: () => setFullscreen(context.invoke, frame, !isFullscreen()),
-      Escape: () => (isFullscreen() ? setFullscreen(context.invoke, frame, false) : context.closeSlideshow()),
+      f: fullscreen,
+      Escape: () => (isFullscreen() ? fullscreen() : quit()),
     };
     actions[key]?.();
-    wake();
     return key in actions;
   });
-  wake();
   show();
-  return [el('section', { class: 'card' }, frame)];
+  return [frame];
 }
 
 export default {

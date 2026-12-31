@@ -1,131 +1,303 @@
-/* Mise en page propre à Omnivia. Aucune couleur, aucun rayon ni durée hors tokens. */
-@font-face { font-family: "Inter"; font-weight: 100 900; font-display: swap; src: url("fonts/inter-latin-wght-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
-@font-face { font-family: "Inter"; font-weight: 100 900; font-display: swap; src: url("fonts/inter-latin-ext-wght-normal.woff2") format("woff2"); unicode-range: U+0100-02BA, U+1E00-1EFF; }
+/* Mise en page propre à Omnivia, chargée après components.css. La seule couleur écrite ici est l’accent. */
+:root { --accent: #0037ff; }
+/* ds-pending: accent-strong, nouvelle valeur à valider par le propriétaire. L’accent d’encre vise un contraste de 3 sur les cartes ; un texte, ou un tracé posé sur un relief, en demande plus. */
+:root { --accent-strong: color-mix(in srgb, var(--accent-ink) 70%, var(--text-primary)); }
+:is(.capsule, .menu, .pick, .nav-item.is-active, .song.is-current, .btn[aria-pressed=true]) { --accent-ink: var(--accent-strong); }
+#title:focus { outline: 0; }
 
-.sprite { position: absolute; width: 0; height: 0; }
+/* ---------- En-tête, bandeau et défilement ---------- */
 .pane .stack { align-content: start; }
-.pane .stack[hidden] { display: none; }
-#banner:not(:empty) { margin-bottom: var(--gap-card); }
+/* Une vignette qui grandit ou revient à sa place ne fait pas défiler la page de côté. */
+.pane { overflow-x: hidden; }
+#view, #settings { gap: var(--gap-columns); }
+/* Une colonne ne dépasse jamais sa place : son contenu défile ou passe à la ligne. */
+#view, #settings, .stack, .card, .group, .media-group { grid-template-columns: minmax(0, 1fr); }
+.page-title { display: flex; align-items: center; gap: var(--space-14); flex: 1 1 calc(var(--space-56) * 4); min-width: 0; }
+.page-title .grow, .grow { flex: 1; min-width: 0; }
+.page-title h1 { overflow-wrap: anywhere; }
+.page-title p { margin-top: var(--space-4); overflow-wrap: anywhere; }
+#header-back:empty, #header-actions:empty { display: none; }
+/* Le message reste visible, même en bas d’une longue page. */
+#banner:not(:empty) { position: sticky; top: 0; z-index: var(--z-viewer); margin-bottom: var(--gap-card); border-radius: var(--radius-md); background: var(--surface-pane); }
+#banner:not(:empty) > .alert { max-height: 30vh; overflow: auto; }
+.zone .pane:has(> #banner:not(:empty)) { scroll-padding-top: calc(var(--space-56) * 2); }
+#banner:not(:empty)::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--space-40); background: var(--surface-pane); }
+/* Un élément atteint au clavier ne reste pas sous la Capsule. */
+.zone:has(> .capsule) .pane { scroll-padding: var(--space-16) 0 var(--capsule-space); }
+.btn[aria-busy=true] { opacity: .38; }
 .pane p, .pane li, .modal p { overflow-wrap: anywhere; }
+#banner .actions { margin-top: var(--space-12); }
+[data-nav=rail] .sidebar-footer { display: grid; justify-items: center; }
+/* Une fenêtre basse fait défiler le rail : sa barre ne doit pas rogner les libellés. */
+[data-nav=rail] .sidebar-scroll { overflow: auto; scrollbar-width: none; padding: var(--space-4); margin: 0 calc(var(--space-4) * -1); }
+[data-nav=rail] .sidebar-scroll::-webkit-scrollbar { display: none; }
+h3 { font-size: var(--fs-body); font-weight: var(--fw-section); }
+.section-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); }
 
-/* ds-adapt: état vide, indisponible ou en chargement, centré dans une carte. */
-.state { justify-items: center; text-align: center; }
-.state > .icon { color: var(--accent); }
-/* ds-adapt: ligne d’emplacement (texte, statut, actions). */
+/* ds-adapt: état vide, indisponible ou en chargement, avec son icône. */
+.empty { display: grid; justify-items: center; gap: var(--gap-card); }
+.empty > .icon { width: var(--space-28); height: var(--space-28); color: var(--accent-ink); --icon-secondary: var(--accent); }
+
+/* ---------- Listes, champs et bandeaux ---------- */
 .list li { flex-wrap: wrap; }
-.list .grow { flex: 1; min-width: 0; }
+.list li > .grow { flex-basis: calc(var(--space-56) * 3); }
 .list small { display: block; color: var(--text-secondary); font-size: var(--fs-label); }
+.list .badge { flex: none; }
+.list:empty { display: none; }
 /* ds-adapt: saisie et bouton sur une ligne. */
 .add-row { display: flex; flex-wrap: wrap; gap: var(--gap-actions); align-items: end; }
-.add-row .field { flex: 1; min-width: 0; }
-/* La pastille garde sa taille dans une liste (la règle « .list span » l’étirait). */
-.list .badge { flex: none; }
-/* ds-adapt: barre d’avancement, à partir des tokens. */
-.meter { width: 100%; height: var(--space-6); border: 0; border-radius: var(--radius-md); overflow: hidden; background: var(--control-bg); accent-color: var(--accent); }
-.meter::-webkit-progress-bar { background: var(--control-bg); }
-.meter::-webkit-progress-value { background: var(--accent); }
-.meter[hidden], .list li[hidden], .alert[hidden] { display: none; }
-/* ds-adapt: grille de vignettes ; chaque tuile est un bouton. */
-.tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-24) * 7), 1fr)); gap: var(--gap-card); }
-.tiles.is-list { grid-template-columns: 1fr; }
-.tile { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-6); padding: var(--space-8); text-align: left; font: inherit; color: var(--text-primary); background: var(--surface-card-nested); border: 1px solid var(--control-border); border-radius: var(--radius-md); cursor: pointer; }
-.tile:hover { background: var(--control-bg-hover); }
-.tile small { color: var(--text-secondary); font-size: var(--fs-label); }
-.tile-title { overflow-wrap: anywhere; }
-/* ds-adapt: étoile des favoris, pleine quand le fichier est marqué. */
-.fav[aria-pressed=true], .fav-mark { color: var(--accent); }
-.fav[aria-pressed=true] .icon, .fav-mark .icon { --icon-secondary: var(--accent); --icon-fill-opacity: 1; }
-.fav-mark { display: inline-flex; vertical-align: text-bottom; margin-inline-end: var(--space-4); }
-.fav-mark .icon { width: var(--space-16); height: var(--space-16); }
-.thumb { display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--radius-md); background: var(--control-bg); color: var(--accent); }
-.thumb img { width: 100%; height: 100%; object-fit: cover; }
-.tiles.is-list .thumb { display: none; }
-.preview .thumb { aspect-ratio: auto; min-height: calc(var(--space-24) * 6); max-height: 60vh; }
-.preview .thumb img { object-fit: contain; max-height: 60vh; }
-.duplicate .thumb { width: calc(var(--space-24) * 7); }
-/* ds-adapt: zone de texte à l’image des champs du design system. */
-.field textarea { min-height: calc(var(--space-24) * 3); width: 100%; resize: vertical; padding: var(--pad-field); font: inherit; color: var(--text-primary); background: var(--surface-field); border: 1px solid var(--control-border); border-radius: var(--radius-md); outline: 0; transition: border-color var(--dur-hover); }
-.field textarea:hover { border-color: var(--control-border-hover); }
-.field textarea:focus { border-color: var(--accent); }
-.field textarea:disabled, .field input:disabled { opacity: .5; }
-details summary { cursor: pointer; }
+.add-row .field { flex: 1; min-width: calc(var(--space-40) * 4); }
+.field textarea { min-height: calc(var(--space-24) * 4); }
+.field input:disabled, .field textarea:disabled { opacity: .38; }
+details summary { display: flex; align-items: center; gap: var(--space-8); cursor: pointer; padding: var(--space-8) 0; }
+details summary .icon { width: var(--space-16); height: var(--space-16); color: var(--text-secondary); transition: transform var(--dur-hover); }
+details[open] summary .icon { transform: rotate(90deg); }
+#problems .icon { color: var(--state-warning); }
+/* ds-adapt: jauge native, pour l’avancement inconnu et les lecteurs d’écran. */
+progress.meter { appearance: none; width: 100%; border: 0; accent-color: var(--accent-ink); }
+progress.meter::-webkit-progress-bar { background: transparent; }
+progress.meter::-webkit-progress-value { border-radius: var(--radius-pill); background: var(--accent-ink); }
 #confirm-text { white-space: pre-line; max-height: 50vh; overflow: auto; }
-/* ds-adapt: visionneuse, lecteur et diaporama ; tokens uniquement. */
-.player-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-8); }
-.player-row .grow { flex: 1; }
-.viewer-split { display: flex; flex-wrap: wrap; gap: var(--gap-card); align-items: flex-start; }
-.viewer-split .player-frame { flex: 1; min-width: calc(var(--space-24) * 16); }
-.viewer-split aside { width: calc(var(--space-24) * 11); overflow-wrap: anywhere; }
-.viewer-split aside[hidden] { display: none; }
-.player-frame { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
-.stage { display: grid; place-items: center; height: 60vh; overflow: hidden; border-radius: var(--radius-md); background: var(--control-bg); touch-action: none; }
-.stage img, .stage video { max-width: 100%; max-height: 60vh; min-width: 0; min-height: 0; }
-.stage.is-zoomed { cursor: grab; }
-.player-bar { display: grid; gap: var(--space-8); }
-.volume { max-width: calc(var(--space-24) * 5); }
-.player-frame.is-full { position: fixed; inset: 0; z-index: 30; gap: 0; background: var(--surface-window); }
-.player-frame.is-full .stage { flex: 1; height: auto; border-radius: 0; }
-.player-frame.is-full .stage img, .player-frame.is-full .stage video { max-height: 100vh; }
-.player-frame.is-full .player-bar { padding: var(--space-8); }
-.player-frame.is-full.is-idle .player-bar { display: none; }
-.player-frame.is-full.is-idle { cursor: none; }
-/* La scène couvre tout : ni menu ni en-tête par-dessus, et pas de transformation parente. */
-body.has-full .sidebar { visibility: hidden; }
-body.has-full .card, body.has-full .stack { transform: none; backdrop-filter: none; animation: none; }
-.stage img[hidden], .stage [hidden] { display: none; }
-/* ds-adapt: liste de pistes, pochette et barre de lecture ; tokens uniquement. */
-.songs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
-.song, .choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); padding: var(--space-8); border-radius: var(--radius-md); background: var(--surface-card-nested); border: 1px solid var(--control-border); }
-.song.is-current { background: var(--accent-soft); }
-.who { display: grid; min-width: calc(var(--space-24) * 7); overflow-wrap: anywhere; }
-.cover-mini, .cover-large { display: grid; place-items: center; flex: none; overflow: hidden; width: calc(var(--space-24) * 1.75); aspect-ratio: 1; border-radius: var(--radius-md); background: var(--control-bg); color: var(--accent); }
-.cover-large { width: calc(var(--space-24) * 8); }
-.cover-mini img, .cover-large img { width: 100%; height: 100%; object-fit: cover; }
-.now { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-card); }
-.player-row.start { justify-content: flex-start; }
-#dock { position: sticky; bottom: 0; z-index: 10; margin-top: auto; padding-top: var(--gap-card); }
-#dock:empty { display: none; }
-input.seek[type=range] { flex: 1; width: auto; min-width: 0; }
-input.volume[type=range] { width: calc(var(--space-24) * 5); }
-.song .grow { flex: 1; }
-.player-row.start .input { flex: 1; width: auto; }
-.btn.icon-only[data-mode=one] { position: relative; }
-.btn[data-mode=one] small { position: absolute; right: var(--space-3); bottom: 0; }
-/* La barre recouvre la liste en défilant : fond opaque. */
-#dock .dock { background: var(--surface-window); }
-/* ds-adapt: retouche, feuille d’impression, choix d’album et sélection ; tokens uniquement. */
-.editor { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--gap-card); align-items: start; }
-@media (max-width: 900px) { .editor { grid-template-columns: 1fr; } }
-.crop-area { display: grid; place-items: center; min-height: calc(var(--space-24) * 8); padding: var(--space-8); border-radius: var(--radius-md); background: var(--control-bg); }
-.crop-frame { position: relative; display: inline-block; max-width: 100%; overflow: hidden; touch-action: none; cursor: crosshair; }
-.crop-frame img { display: block; max-width: 100%; max-height: 60vh; user-select: none; }
-.crop-box { position: absolute; border: 2px dashed var(--accent); border-radius: var(--radius-md); box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--surface-window) 60%, transparent); cursor: move; }
-.crop-box[hidden] { display: none; }
-.slider { display: grid; gap: var(--space-4); margin-block: var(--space-8); }
-input.num { width: calc(var(--space-24) * 5); }
-.sheet { position: relative; margin-inline: auto; background: var(--surface-card-nested); border: 2px solid var(--control-border); }
-.sheet-area { position: absolute; overflow: hidden; }
-.sheet-area img { position: absolute; max-width: none; }
-.folders { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); max-height: 40vh; overflow: auto; }
-.folder { width: 100%; display: flex; gap: var(--space-8); align-items: center; padding: var(--space-8); text-align: left; font: inherit; color: var(--text-primary); background: var(--surface-card-nested); border: 1px solid var(--control-border); border-radius: var(--radius-md); }
-.folder:hover { background: var(--control-bg-hover); }
-.folder[aria-pressed=true] { background: var(--accent-soft); }
-.choice { display: grid; gap: var(--space-4); justify-items: start; padding: var(--space-8); margin-block: var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--control-border); background: var(--surface-card-nested); }
-#dialog .modal { max-height: 100%; overflow: auto; }
-.tile[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); }
+.modal { max-height: 100%; overflow: auto; }
+.modal h2, .preview h2 { overflow-wrap: anywhere; }
 
-/* ds-adapt: fiche en deux colonnes quand la fenêtre est large ; l’image reste visible. */
-.sheet-columns { display: grid; gap: var(--gap-card); align-items: start; }
-.sheet-columns .preview .thumb, .sheet-columns .preview .thumb img { max-height: 45vh; }
-@media (min-width: 1400px) {
+/* ---------- Accueil ---------- */
+.tile .count { font-size: var(--fs-title); font-weight: var(--fw-title); letter-spacing: var(--ls-title); line-height: var(--lh-title); font-variant-numeric: tabular-nums; }
+.home-tiles { grid-template-columns: repeat(auto-fit, minmax(min(calc(var(--space-56) * 4), 100%), 1fr)); }
+
+/* ---------- Images, vidéos et albums ---------- */
+/* ds-adapt: vignette de média. L’image est le bouton ; elle reste plate au repos, comme sur la maquette validée. */
+.media-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--space-56) * 4), 100%), 1fr)); gap: var(--gap-columns); }
+.media-grid.is-dense { gap: var(--space-8); }
+.media-group { display: grid; gap: var(--space-14); }
+.media-group + .media-group { margin-top: var(--space-12); }
+.media { position: relative; display: grid; align-content: start; gap: var(--space-2); width: 100%; min-width: 0; padding: 0; border: 0; border-radius: var(--radius-lg); background: none; text-align: left; }
+.media small { color: var(--text-secondary); font-size: var(--fs-label); overflow-wrap: anywhere; }
+.media-title { padding-top: var(--space-8); font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.media .thumb { transition: box-shadow var(--dur-hover), filter var(--dur-hover); }
+.media:hover .thumb { box-shadow: var(--raised-hover); filter: brightness(1.06); }
+.media:active .thumb { filter: brightness(.94); }
+.media[aria-pressed=true] .thumb { outline: 3px solid var(--accent-ink); outline-offset: 2px; }
+.thumb { position: relative; display: grid; place-items: center; align-content: center; gap: var(--space-8); aspect-ratio: 4 / 3; overflow: hidden; padding: var(--space-12); border-radius: var(--radius-lg); background: var(--surface-card); color: var(--text-secondary); }
+.thumb > .icon { width: var(--space-32); height: var(--space-32); color: var(--accent-ink); --icon-secondary: var(--accent); }
+.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.thumb-name { max-width: 100%; font-size: var(--fs-label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ds-adapt: repères posés sur une vignette (favori, copies, choix), sur un fond plein pour rester lisibles. */
+.mark { position: absolute; z-index: var(--z-item); display: inline-flex; align-items: center; gap: var(--space-6); min-height: var(--space-28); padding: var(--space-4) var(--space-10) var(--space-4) var(--space-6); border-radius: var(--radius-pill); background: var(--surface-window); color: var(--text-primary); font-size: var(--fs-caption); }
+.mark .icon { width: var(--space-16); height: var(--space-16); color: var(--accent-ink); }
+.fav-mark { top: var(--space-10); right: var(--space-10); padding: var(--space-6); --icon-secondary: var(--accent-ink); --icon-fill-opacity: 1; }
+.copies-mark { left: var(--space-10); bottom: var(--space-10); }
+.pick-mark { top: var(--space-10); left: var(--space-10); width: var(--space-28); padding: var(--space-4); border: 2px solid var(--text-primary); justify-content: center; }
+.pick-mark .icon { opacity: 0; }
+.media[aria-pressed=true] .pick-mark { background: var(--accent); }
+.media[aria-pressed=true] .pick-mark .icon { opacity: 1; color: var(--text-on-accent); }
+#trail { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+#trail .icon { width: var(--space-16); height: var(--space-16); color: var(--text-secondary); }
+#trail .btn { max-width: 100%; }
+#trail .btn span { overflow: hidden; text-overflow: ellipsis; }
+.filters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-14); }
+.filters .field { flex: 1; min-width: calc(var(--space-56) * 4); }
+
+/* ---------- Visionneuse et diaporama : l’image occupe la zone, la Capsule porte les gestes ---------- */
+/* ds-adapt: scène d’image ou de vidéo, sous la barre d’outils et au-dessus de la Capsule. */
+.pane.is-immersive { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding: var(--space-16) var(--space-24) 0; }
+.zone:has(> .capsule) .pane.is-immersive { padding-bottom: calc(var(--capsule-space) - var(--space-10)); }
+.pane.is-immersive > :is(.page-header, #settings) { display: none; }
+.pane.is-immersive > #view { grid-row: 2; display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; }
+.frame { display: flex; flex-direction: column; gap: var(--space-12); min-width: 0; min-height: 0; }
+.frame-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); }
+.frame-top .meta { min-width: calc(var(--space-56) + var(--space-8)); text-align: center; }
+.frame-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--gap-columns); min-height: 0; }
+.frame-body:has(> aside:not([hidden])) { grid-template-columns: minmax(0, 1fr) calc(var(--space-56) * 5); }
+.frame-body aside { overflow: auto; overflow-wrap: anywhere; }
+.stage { position: relative; display: grid; place-items: center; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; overflow: hidden; border-radius: var(--radius-md); touch-action: none; }
+.stage :is(img, video) { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+.stage.is-zoomed { cursor: grab; }
+.stage > .empty { max-width: calc(var(--space-56) * 9); }
+.video-bar { display: flex; align-items: center; gap: var(--space-12); }
+.video-bar .meta { white-space: nowrap; }
+.frame.is-full { position: fixed; inset: 0; z-index: var(--z-viewer); gap: 0; background: var(--surface-window); }
+.frame.is-full .frame-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.frame.is-full .toolbar hr:has(+ #music-toggle[hidden]) { display: none; }
+.frame.is-full aside { display: none; }
+.frame.is-full .stage { border-radius: 0; }
+.frame.is-full .frame-top { position: absolute; z-index: var(--z-item); top: var(--space-16); left: 50%; transform: translateX(-50%); }
+.frame.is-full :is(#open-album, #toggle-info, #music-toggle[hidden]) { display: none; }
+.frame.is-full .video-bar { position: absolute; z-index: var(--z-item); left: 50%; bottom: var(--capsule-space); transform: translateX(-50%); width: min(var(--capsule-w), calc(100% - var(--space-40))); padding: var(--space-8) var(--space-18); border-radius: var(--radius-pill); background: var(--surface-card); }
+body.has-full .sidebar { display: none; }
+body.has-full .app { grid-template-columns: minmax(0, 1fr); }
+/* En plein écran, les commandes s’effacent quand la souris ne bouge plus ; le clavier les ramène. */
+.capsule, .video-bar, .frame-top { transition: opacity var(--dur-slide); }
+body.is-idle { cursor: none; }
+/* Effacées mais toujours là : le clavier garde sa place. */
+body.is-idle :is(.capsule, .video-bar, .frame-top) { opacity: 0; pointer-events: none; }
+
+/* ---------- La Capsule : contenu propre à Omnivia ---------- */
+/* ds-adapt: pochette ronde et progression du morceau dans la Capsule. */
+.cover-mini, .cover-large { position: relative; display: grid; place-items: center; flex: none; overflow: hidden; width: calc(var(--space-24) * 2); aspect-ratio: 1; border-radius: var(--radius-md); background: var(--control-bg); color: var(--accent-ink); }
+.cover-large { width: calc(var(--space-56) * 4); max-width: 100%; border-radius: var(--radius-lg); background: var(--surface-card); }
+.cover-large .icon { width: var(--space-56); height: var(--space-56); }
+:is(.cover-mini, .cover-large) img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.capsule-context .meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.capsule-tools .meta { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.capsule input.seek { flex: 1; width: auto; min-width: 0; margin: 0 var(--space-6); }
+
+/* Lecture et vidéo portent aussi le volume, la progression et le spectre. */
+/* ds-adapt: Capsule élargie d’un quart pour ces deux rôles. */
+.capsule:is([data-role=playback], [data-role=video]) { width: min(calc(var(--capsule-w) * 1.25), calc(100% - var(--space-40))); }
+
+/* ds-adapt: curseur rempli de l’accent jusqu’au centre de sa boule (range.js pose --fill). */
+input[type=range]::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--accent-ink) calc(var(--space-18) / 2 + var(--fill, 0) * (100% - var(--space-18))), var(--control-bg-pressed) 0); }
+
+/* ds-adapt: volume vertical, qui sort de son icône au survol ou au clavier. */
+.volume-pop { position: relative; display: inline-flex; flex: none; }
+.volume-panel { position: absolute; z-index: var(--z-capsule); left: 50%; bottom: calc(100% + var(--space-12)); display: grid; place-items: center; width: var(--space-40); height: calc(var(--space-40) * 4); border-radius: var(--radius-pill); background: linear-gradient(var(--capsule-top), var(--capsule-bottom)); box-shadow: var(--raised-capsule); opacity: 0; visibility: hidden; transform: translate(-50%, var(--space-12)) scaleY(.7); transform-origin: bottom; transition: opacity var(--dur-slide), transform var(--dur-slide) var(--ease-slide), visibility var(--dur-slide); }
+/* Le chemin entre l’icône et la barre garde le survol. */
+.volume-panel::after { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: var(--space-14); }
+.volume-pop:is(:hover, :active, :has(:focus-visible)) .volume-panel { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+.volume-panel input[type=range] { position: absolute; width: calc(var(--space-40) * 4 - var(--space-28)); margin: 0; transform: rotate(-90deg); }
+
+/* ds-adapt: disque qui tourne avec la musique ; la pochette en est l’étiquette. */
+:root { --turn: 6s; }
+.disc.disc { border-radius: var(--radius-round); background: repeating-radial-gradient(var(--surface-window) 0 2px, var(--control-bg-pressed) 2px 4px); box-shadow: var(--raised); animation: turn var(--turn) linear infinite paused; }
+.disc img { inset: 14%; width: 72%; height: 72%; border-radius: var(--radius-round); }
+.disc > .icon { position: relative; box-sizing: content-box; padding: 14%; border-radius: var(--radius-round); background: var(--accent); color: var(--text-on-accent); --icon-secondary: var(--text-on-accent); }
+.disc:has(img) > .icon { visibility: hidden; }
+.disc::after { content: ""; position: absolute; width: 9%; aspect-ratio: 1; border-radius: var(--radius-round); background: var(--surface-pane); box-shadow: var(--sunken); }
+.disc:not(:has(img))::after { display: none; }
+body[data-player=playing] :is(.song.is-current, .capsule, .now) .disc { animation-play-state: running; }
+[data-motion=reduced] .disc.disc { animation: none; }
+@keyframes turn { to { transform: rotate(1turn); } }
+
+/* ds-adapt: spectre du son ; les hauteurs viennent de spectrum.js. */
+.spectrum { display: inline-flex; align-items: end; gap: 2px; width: calc(var(--space-56) + var(--space-8)); height: var(--space-24); flex: none; }
+.spectrum i { flex: 1; height: 100%; border-radius: var(--radius-pill); background: var(--accent-ink); transform: scaleY(.08); transform-origin: bottom; }
+.spectrum.is-large { width: min(calc(var(--space-56) * 6), 100%); height: var(--space-56); gap: var(--space-4); }
+.spectrum.is-off, [data-motion=reduced] .spectrum { display: none; }
+
+/* ---------- Musique ---------- */
+/* ds-adapt: ligne de piste : pochette, titre, artiste, durée, commandes. */
+.songs { list-style: none; padding: 0; display: grid; gap: var(--space-2); }
+.song { display: grid; grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-14); padding: var(--space-8) var(--space-10); border-radius: var(--radius-md); transition: background var(--dur-hover); }
+.song:hover { background: var(--surface-card); }
+/* La piste écoutée se détache dans sa propre carte. */
+.song.is-current { margin-block: var(--space-6); padding-block: var(--space-12); background: var(--surface-card); box-shadow: var(--raised); }
+.song[data-name]:has(.song-title) { cursor: pointer; }
+.song-name { display: flex; align-items: center; gap: var(--space-12); min-width: 0; }
+.song-name > :is(.spectrum, .badge) { flex: none; }
+.song-title { min-width: 0; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; text-align: left; font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.song b, .song .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.song b { font-weight: var(--fw-medium); }
+.song .time { min-width: var(--space-28); font-variant-numeric: tabular-nums; }
+.song.is-current :is(b, .song-title, .time) { color: var(--accent-ink); }
+.now { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-32); }
+.now > .cover-large.disc .icon { width: 40%; height: 40%; padding: 12%; }
+.now > .grow { display: grid; gap: var(--space-12); min-width: calc(var(--space-56) * 4); }
+/* ds-adapt: grand titre d’une playlist ou d’un morceau, même tracé que le titre de page. */
+.now h2 { font-size: var(--fs-title); font-weight: var(--fw-title); letter-spacing: var(--ls-title); line-height: var(--lh-title); overflow-wrap: anywhere; }
+.volume-row { display: flex; align-items: center; gap: var(--space-10); }
+.playlists { display: grid; grid-template-columns: calc(var(--space-56) * 4) minmax(0, 1fr); gap: var(--space-40); align-items: start; }
+.playlists > * { min-width: 0; }
+.playlist-list { list-style: none; padding: 0; display: grid; gap: var(--space-4); }
+/* ds-adapt: entrée de liste qui se choisit (playlist, album d’arrivée). */
+.pick { width: 100%; display: flex; align-items: center; gap: var(--space-12); padding: var(--space-8) var(--space-10); border: 0; border-radius: var(--radius-md); background: none; text-align: left; transition: background var(--dur-hover); }
+.pick:hover { background: var(--control-bg-hover); }
+.pick:hover small { color: var(--text-primary); }
+.pick:active { box-shadow: var(--sunken); }
+.pick .icon { color: var(--accent-ink); }
+.pick[aria-pressed=true] { background: var(--accent-soft); }
+.pick span { min-width: 0; overflow-wrap: anywhere; }
+.pick small { display: block; color: var(--text-secondary); font-size: var(--fs-label); }
+
+/* ---------- Fiche, doublons ---------- */
+.sheet-columns { display: grid; gap: var(--gap-columns); align-items: start; }
+.sheet-columns > * { min-width: 0; }
+.preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-card); }
+.preview .thumb { aspect-ratio: auto; height: 46vh; }
+.preview .thumb img { object-fit: contain; }
+@media (min-width: 1180px) {
   .sheet-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .sheet-columns > .preview { position: sticky; top: 0; }
-  .sheet-columns .preview .thumb, .sheet-columns .preview .thumb img { max-height: 60vh; }
 }
-/* L’aperçu reste à l’écran pendant qu’on fait défiler les réglages. */
-@media (min-width: 901px) { .editor > :first-child { position: sticky; top: 0; } }
-/* Très grand écran : des vignettes plus grandes, des formulaires qui ne s’étirent pas. */
+.duplicate.card { grid-template-columns: calc(var(--space-56) * 4) minmax(0, 1fr); gap: var(--gap-columns); }
+.duplicate > .stack { min-width: 0; }
+.duplicate .thumb { background: var(--surface-card-nested); }
+
+/* ---------- Retouche et impression : plan de travail et réglages ---------- */
+/* ds-adapt: atelier en deux colonnes, l’aperçu reste visible pendant les réglages. */
+.workshop { display: grid; grid-template-columns: minmax(0, 3fr) minmax(calc(var(--space-56) * 5), 2fr); gap: var(--gap-columns); align-items: start; }
+.workshop > * { min-width: 0; }
+.workshop-main { position: sticky; top: 0; display: grid; gap: var(--gap-card); }
+.crop-area { display: grid; place-items: center; min-height: calc(var(--space-56) * 5); padding: var(--space-12); border-radius: var(--radius-lg); background: var(--surface-card); }
+.crop-frame { position: relative; display: inline-block; max-width: 100%; overflow: hidden; touch-action: none; cursor: crosshair; }
+.crop-frame img { display: block; max-width: 100%; max-height: 52vh; user-select: none; }
+.crop-box { position: absolute; border: 2px dashed var(--accent-ink); box-shadow: 0 0 0 100vmax var(--scrim); cursor: move; }
+/* ds-adapt: six formats de recadrage, sur deux lignes si la carte est étroite. */
+.crop-ratios .segmented { flex-wrap: wrap; border-radius: var(--radius-lg); }
+.slider { display: grid; gap: var(--space-4); }
+.slider > span { display: flex; justify-content: space-between; }
+.slider .meta { font-variant-numeric: tabular-nums; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-group); }
+.sheet { position: relative; margin-inline: auto; overflow: hidden; border: 1px solid var(--control-border-pressed); background: var(--surface-card-nested); }
+.sheet-area { position: absolute; overflow: hidden; }
+.sheet-area img { position: absolute; max-width: none; }
+
+/* ds-adapt: liste de faits, étiquette et valeur sur deux colonnes. */
+.facts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space-8) var(--space-12); margin: 0; }
+.facts dt { color: var(--text-secondary); font-size: var(--fs-label); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+
+/* ds-adapt: flèche de retour, ronde. */
+.back.btn { width: var(--space-40); height: var(--space-40); padding: 0; flex: none; border-radius: var(--radius-round); color: var(--text-primary); }
+
+/* ds-adapt: menu du clic droit. */
+.menu { position: fixed; z-index: var(--z-modal); display: grid; min-width: calc(var(--space-56) * 4); max-height: 100vh; overflow: auto; padding: var(--space-6); border-radius: var(--radius-md); background: var(--surface-card-nested); box-shadow: var(--raised-capsule); transform-origin: top left; }
+.menu hr { width: auto; height: 1px; margin: var(--space-6); border: 0; background: var(--divider); }
+.menu-item { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-8) var(--space-10); border: 0; border-radius: var(--radius-md); background: none; text-align: left; }
+.menu-item:is(:hover, :focus-visible) { background: var(--control-bg-hover); }
+.menu-item .icon { color: var(--accent-ink); }
+.menu-item.is-danger, .menu-item.is-danger .icon { color: var(--state-error); }
+
+/* ds-adapt: notification passagère, à droite, au-dessus de la Capsule. */
+.toasts { position: fixed; z-index: calc(var(--z-capsule) - 1); bottom: var(--capsule-space); right: var(--space-22); }
+.toast { display: flex; align-items: center; gap: var(--space-14); padding: var(--space-14) var(--space-22) var(--space-14) var(--space-18); border: 0; border-radius: var(--radius-lg); background: var(--surface-card-nested); box-shadow: var(--raised-capsule); text-align: left; }
+.toast b, .toast .meta { display: block; }
+.toast .icon { color: var(--state-success); }
+
+/* ---------- Boîtes de dialogue ---------- */
+.folders { list-style: none; padding: var(--space-4); display: grid; gap: var(--space-2); max-height: 40vh; overflow: auto; }
+
+/* ---------- Compact et très grand écran ---------- */
+/* ds-adapt: fenêtre basse, le rail se resserre pour montrer ses dix entrées. */
+@media (max-height: 800px) { [data-nav=rail] .sidebar .nav-item { height: calc(var(--space-24) * 2); gap: var(--space-2); } }
+@media (max-height: 660px) {
+  [data-nav=rail] .sidebar .nav-item { height: calc(var(--space-12) * 3); }
+  [data-nav=rail] .nav-item span { display: none; }
+}
+@media (min-width: 721px) { .narrow-only { display: none !important; } }
+@media (max-width: 980px) {
+  .workshop, .playlists { grid-template-columns: minmax(0, 1fr); }
+  .workshop-main { position: static; }
+  .frame-body:has(> aside:not([hidden])) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
+}
+@media (max-width: 720px) {
+  .media-grid { grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--space-40) * 4), 100%), 1fr)); gap: var(--space-12); }
+  .duplicate.card { grid-template-columns: minmax(0, 1fr); }
+  .duplicate .thumb { aspect-ratio: 16 / 9; width: 100%; max-height: calc(var(--space-56) * 3); }
+  .capsule[data-role=idle] .meta { display: none; }
+  #open-album span { display: none; }
+  .song { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .song > .artist, .song > .time, .song .wide-only { display: none; }
+  body:has(.video-bar) .toasts { bottom: calc(var(--capsule-space) + var(--space-40)); }
+  .frame-top .toolbar { order: 1; flex-wrap: wrap; border-radius: var(--radius-lg); }
+  .song > .missing { grid-column: 2 / -1; grid-row: 2; }
+  .pane.is-immersive { padding: var(--space-12) var(--space-12) 0; }
+}
 @media (min-width: 1700px) {
-  .tiles:not(.is-list) { grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-24) * 9), 1fr)); }
-  #settings, #view > .card, #view > .stack > .card:only-child:not(:has(.tiles)) { max-width: calc(var(--space-24) * 60); }
+  .media-grid { grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-56) * 5), 1fr)); }
+  #settings { max-width: calc(var(--space-24) * 60); }
 }
+/* ds-adapt: étoile pleine quand le fichier est favori. */
+.fav[aria-pressed=true] { --icon-secondary: currentColor; --icon-fill-opacity: 1; }
+/* ds-adapt: accents proposés et couleur libre sur une ligne. */
+.accent-choice { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-18); }

@@ -1,5 +1,5 @@
 // Images et couleurs de l’installateur, lues dans l’interface rendue (INS-06).
-// Aucune couleur n’est écrite ici : tout vient de `ui/tokens.css`.
+// Aucune couleur n’est écrite ici : tout vient de `ui/tokens.css` et `ui/app.css`.
 //
 //   node packaging/windows/visuals.mjs DOSSIER          produit les fichiers
 //   node packaging/windows/visuals.mjs --icons          met à jour app/icons
@@ -12,8 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const tokens = pathToFileURL(join(root, 'ui/tokens.css')).href;
-const font = pathToFileURL(join(root, 'ui/fonts/inter-latin-wght-normal.woff2')).href;
+const styles = ['fonts.css', 'tokens.css', 'components.css', 'app.css'].map(name => pathToFileURL(join(root, 'ui', name)).href);
 const icons = join(root, 'app/icons');
 const ICON_SIZES = [16, 20, 24, 32, 40, 48, 64, 256];
 
@@ -35,10 +34,9 @@ const work = mkdtempSync(join(tmpdir(), 'omnivia-visuels-'));
 
 function render(body, args) {
   const page = join(work, 'page.html');
-  writeFileSync(page, `<!doctype html><html data-theme="dark" data-style="graphite"><meta charset="utf-8">
-<link rel="stylesheet" href="${tokens}"><style>
-@font-face{font-family:"Inter";font-weight:100 900;src:url("${font}")}
-html,body{margin:0;height:100%;overflow:hidden;font-family:var(--font-family)}</style>${body}</html>`);
+  writeFileSync(page, `<!doctype html><html data-theme="dark" data-surface="chalk"><meta charset="utf-8">
+${styles.map(href => `<link rel="stylesheet" href="${href}">`).join('')}<style>
+html,body{margin:0;height:100%;overflow:hidden;background:none}</style>${body}</html>`);
   return execFileSync(browser, ['--headless', '--disable-gpu', '--disable-lcd-text', '--no-first-run', '--hide-scrollbars',
     '--force-device-scale-factor=1', '--default-background-color=00000000', '--allow-file-access-from-files',
     '--virtual-time-budget=2000', `--user-data-dir=${join(work, 'profil')}`, ...args, pathToFileURL(page).href,
@@ -129,15 +127,18 @@ function ico(images) {
 }
 
 // --- Dessins -----------------------------------------------------------------------------------
-const RING = `<svg viewBox="0 0 256 256" style="display:block;width:100%;height:100%"><circle cx="128" cy="128" r="118" fill="var(--accent)"/><circle cx="128" cy="128" r="46" fill="#fff"/></svg>`;
+// La marque de l’app, telle quelle dans la page : une tuile à deux oreilles, centrée dans un carré.
+const mark = readFileSync(join(root, 'ui/index.html'), 'utf8').match(/<svg class="brand-mark"[^>]*>(.*?)<\/svg>/)?.[1];
+if (!mark) throw new Error('Marque introuvable dans ui/index.html');
+const MARK = `<svg viewBox="-1 0 38 38" style="display:block;width:100%;height:100%">${mark}</svg>`;
 
-const icon = size => image(RING, size, size);
+const icon = size => image(MARK, size, size);
 
 // Panneau des pages d’accueil et de fin, mesuré en unités de 1/164 de sa largeur.
 const panel = (width, height) => image(`<div style="--u:${width / 164}px;height:100%;background:var(--surface-window);
 display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(14*var(--u))">
-<div style="width:calc(64*var(--u));height:calc(64*var(--u))">${RING}</div>
-<div style="font-size:calc(22*var(--u));font-weight:var(--fw-title);letter-spacing:var(--ls-title);color:var(--text-primary)">Omnivia</div></div>`, width, height);
+<div style="width:calc(64*var(--u));height:calc(64*var(--u))">${MARK}</div>
+<div style="font-size:calc(26*var(--u));font-weight:var(--fw-title);letter-spacing:var(--ls-title);line-height:var(--lh-title);color:var(--text-primary)">Omnivia</div></div>`, width, height);
 
 function makeIcons() {
   const images = ICON_SIZES.map(size => ({ size, png: icon(size) }));

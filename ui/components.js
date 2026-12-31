@@ -1,126 +1,187 @@
-/* components.js — comportements du design system (aucune dépendance).
-   Marqueurs HTML attendus : voir DESIGN_SYSTEM.md §14. API publique : window.DS */
+/* components.js : comportements de la signature, sans dépendance. API publique : window.DS
+   Marqueurs HTML attendus : references/design-system.md, section 14. */
 (() => {
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const R = document.documentElement, DARK_INK = '#15101d';
-  const state = { hue: 268 };
+  const R = document.documentElement, DARK_INK = '#15101d', GLIDE = 'cubic-bezier(.2,.8,.2,1)';
+  const emit = (key, value) => R.dispatchEvent(new CustomEvent('ds:change', { detail: { key, value } }));   // l'app écoute pour enregistrer le choix
 
   /* ---------- Couleur ---------- */
-  const lum = x => { const c = [1, 3, 5].map(i => { const v = parseInt(x.slice(i, i + 2), 16) / 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
-  const onAccent = x => { const l = lum(x); return 1.05 / (l + .05) > (l + .05) / (lum(DARK_INK) + .05) ? '#ffffff' : DARK_INK; };
-  const hslHex = (h, s, l) => { s /= 100; l /= 100; const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))); return '#' + [f(0), f(8), f(4)].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join(''); };
-  const toHsl = x => { const r = parseInt(x.slice(1, 3), 16) / 255, g = parseInt(x.slice(3, 5), 16) / 255, b = parseInt(x.slice(5, 7), 16) / 255, M = Math.max(r, g, b), m = Math.min(r, g, b), d = M - m, l = (M + m) / 2; let h = 0; if (d) { h = M == r ? ((g - b) / d) % 6 : M == g ? (b - r) / d + 2 : (r - g) / d + 4; h = Math.round(h * 60); if (h < 0) h += 360; } return [h, Math.round((d ? d / (1 - Math.abs(2 * l - 1)) : 0) * 100), Math.round(l * 100)]; };
-  const cur = v => { const e = document.createElement('i'); e.style.color = 'var(' + v + ')'; document.body.append(e); const m = getComputedStyle(e).color.match(/[\d.]+/g); e.remove(); return '#' + m.slice(0, 3).map(x => Math.round(x).toString(16).padStart(2, '0')).join(''); };
-  const OVERRIDES = ['--accent', '--accent-2', '--accent-3', '--accent-soft', '--text-on-accent'];
-  const clearOverrides = () => OVERRIDES.forEach(k => R.style.removeProperty(k));
-  const isCustom = () => !!R.style.getPropertyValue('--accent');
+  let canvas;
+  /* Ramène n'importe quelle couleur CSS (hsl, color-mix, couleur relative) à [r, v, b] en la peignant sur un pixel */
+  function rgb(token) {
+    canvas = canvas || document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    const e = document.createElement('i'); e.style.transition = 'none'; e.style.color = `var(${token})`; document.body.append(e);
+    canvas.clearRect(0, 0, 1, 1); canvas.fillStyle = getComputedStyle(e).color; e.remove(); canvas.fillRect(0, 0, 1, 1);
+    return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  }
+  const hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+  const parse = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+  const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  const hueOf = ([r, g, b]) => { const M = Math.max(r, g, b), d = M - Math.min(r, g, b); if (!d) return null; return ((M === r ? (g - b) / d % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60 + 360) % 360; };
 
-  /* Couleurs d'état : la teinte se décale si elle est à moins de 20° de l'accent, dans la plage qui garde son sens */
-  const STATE_BASE = { error: 4, success: 146, warning: 34 }, STATE_RANGE = { error: [-10, 14], success: [120, 165], warning: [20, 50] }, MIN_GAP = 20;
-  const norm = h => ((h % 360) + 360) % 360, hueGap = (a, b) => { const d = Math.abs(norm(a) - norm(b)); return d > 180 ? 360 - d : d; };
-  function applyStates() {
-    Object.keys(STATE_BASE).forEach(s => {
-      const base = STATE_BASE[s]; let h = base;
-      if (hueGap(base, state.hue) < MIN_GAP) {
-        let best = -1; const [a, b] = STATE_RANGE[s];
-        for (let x = a; x <= b; x++) { const g = hueGap(x, state.hue); if (g > best || (g === best && Math.abs(x - base) < Math.abs(h - base))) { best = g; h = x; } }
-      }
-      R.style.setProperty('--state-' + s + '-hue', norm(h));
-    });
+  /* États : une teinte à moins de 20° de l'accent se décale, dans la plage qui garde son sens */
+  const STATES = { error: [4, -10, 14], success: [146, 120, 165], warning: [34, 20, 50] };
+  const gap = (a, b) => { const d = Math.abs(((a - b) % 360 + 360) % 360); return d > 180 ? 360 - d : d; };
+  function shiftStates(h) {
+    for (const [name, [base, min, max]] of Object.entries(STATES)) {
+      let best = base; if (h !== null && gap(base, h) < 20) for (let x = min; x <= max; x++) { const g = gap(x, h), b = gap(best, h); if (g > b || (g === b && Math.abs(x - base) < Math.abs(best - base))) best = x; }
+      R.style.setProperty(`--state-${name}-hue`, (best + 360) % 360);
+    }
+  }
+  /* L'accent reste exact sur les aplats. Sur les icônes et les traits, il glisse vers la couleur du texte jusqu'à un contraste de 3. */
+  function refineAccent() {
+    const a = rgb('--accent'), t = rgb('--text-primary'), backs = ['--surface-window', '--surface-pane', '--surface-card', '--surface-card-nested'].map(rgb);
+    let ink = a; for (let k = 0; k <= 1 && backs.some(b => contrast(ink, b) < 3); k += .05) ink = a.map((v, i) => Math.round(v + (t[i] - v) * k));
+    let best = ['#ffffff', DARK_INK].sort((x, y) => contrast(a, parse(y)) - contrast(a, parse(x)))[0];
+    if (contrast(a, parse(best)) < 4.5) best = '#000000';   // gris moyens : seul le noir pur atteint 4,5
+    R.style.setProperty('--accent-ink', hex(ink));
+    R.style.setProperty('--text-on-accent', best);
+    shiftStates(hueOf(a));
+    const now = hex(a);
+    $$('.swatch[data-accent]').forEach(b => b.classList.toggle('is-active', b.dataset.accent.toLowerCase() === now));
+    $$('.color-input').forEach(i => { const c = hex(rgb(i.dataset.token || '--accent')); i.value = c; const x = $('.hx', i.closest('.chip') || i.parentElement); if (x) x.textContent = c.toUpperCase(); });
+    pills();
   }
 
-  /* [reco] Le texte posé sur l'accent est choisi selon le meilleur contraste (WCAG), y compris pour les teintes prédéfinies. */
-  function applyOnAccent() {
-    if (isCustom()) return;
-    const L = parseFloat(getComputedStyle(R).getPropertyValue('--accent-lightness'));
-    R.style.setProperty('--text-on-accent', onAccent(hslHex(state.hue, 78, L)));
-  }
-  const syncInputs = () => setTimeout(() => $$('.color-input').forEach(i => {
-    i.value = cur(i.dataset.token);
-    const h = i.closest('.chip')?.querySelector('.hx'); if (h) h.textContent = i.value.toUpperCase();
-  }), 520);
-
-  /* ---------- Transition de thème / style ---------- */
-  const reduced = () => R.dataset.motion === 'reduced';
+  /* ---------- Mouvement : tout passe par animate(), rien ne bouge si les animations sont coupées ---------- */
+  const moving = () => R.dataset.motion !== 'reduced';
+  const animate = (e, frames, duration = 240, options = {}) => moving() && e ? e.animate(frames, { duration, easing: GLIDE, fill: 'backwards', ...options }) : null;
+  /* Exécute f à la fin de l'animation, ou tout de suite s'il n'y en a pas */
+  const after = (animation, f) => animation ? animation.finished.then(f, f) : f();
+  const ENTER = '.page-header,.tile,.card,.list li,.data-table tbody tr,[data-enter]';
+  /* Apparition en cascade, dans l'ordre de lecture. dx : sens de la navigation (positif, on avance) */
+  const enter = (zone, dx = 0) => zone && $$(ENTER, zone).filter(e => e.offsetParent).slice(0, 22).forEach((e, i) => animate(e, [{ opacity: 0, transform: `translate(${dx}px, ${dx ? 0 : 10}px)` }, {}], 260, { delay: i * 18 }));
   const swap = f => {
-    if (reduced()) { f(); return; }
+    if (!moving()) { f(); return; }
     R.classList.add('theme-transition'); f(); clearTimeout(swap.t);
-    swap.t = setTimeout(() => { R.classList.remove('theme-transition'); pills(); tabBar(); }, 450);
+    swap.t = setTimeout(() => R.classList.remove('theme-transition'), 450);
   };
 
-  /* ---------- Rectangle qui glisse (menu, segmentés, pastilles) ---------- */
+  /* ---------- Pastille qui glisse et onglets ---------- */
   function pill(box) {
-    const t = $('.is-active', box), p0 = $('.pill', box);
-    if (!t) { if (p0) p0.style.opacity = 0; return; }
+    const t = $('.is-active', box), old = $('.pill', box);
+    if (!t) { if (old) old.style.opacity = 0; return; }
     if (!t.offsetWidth) return;
-    let p = p0; const fresh = !p;
-    if (fresh) { p = document.createElement('i'); p.className = 'pill'; p.style.transition = 'none'; box.prepend(p); }
+    const p = old || document.createElement('i');
+    if (!old) { p.className = 'pill'; p.style.transition = 'none'; box.prepend(p); }
     Object.assign(p.style, { opacity: '', left: t.offsetLeft + 'px', top: t.offsetTop + 'px', width: t.offsetWidth + 'px', height: t.offsetHeight + 'px' });
-    if (fresh) { p.offsetWidth; p.style.transition = ''; }
+    if (!old) { p.offsetWidth; p.style.transition = ''; }
   }
-  /* Attributs ARIA dérivés de l'état visuel (appelé à chaque changement via pills) */
-  const syncAria = () => {
+  function pills() {
     $$('.swatch,.segmented button').forEach(b => b.setAttribute('aria-pressed', b.classList.contains('is-active')));
     $$('.nav-item').forEach(b => b.classList.contains('is-active') ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-    $$('.tab').forEach(b => b.setAttribute('aria-selected', b.classList.contains('is-active')));
-    $$('[data-view-panel]').forEach(p => p.setAttribute('role', 'tabpanel'));
-  };
-  const pills = () => { syncAria(); $$('.nav,.segmented,.swatches').forEach(pill); };
-  const tabBar = () => { $$('.tabs').forEach(tabs => { const t = $('.tab.is-active', tabs), b = $('.tab-indicator', tabs); if (t && b && t.offsetWidth) { b.style.left = t.offsetLeft + 'px'; b.style.width = t.offsetWidth + 'px'; } }); };
-
-  /* ---------- Onglets : apparition en cascade ---------- */
+    $$('.nav,.segmented,.swatches').forEach(pill);
+    $$('.tabs').forEach(tabs => { const t = $('.tab.is-active', tabs), b = $('.tab-indicator', tabs); if (t && b && t.offsetWidth) Object.assign(b.style, { left: t.offsetLeft + 'px', width: t.offsetWidth + 'px' }); });
+  }
   function showTab(tabs, id) {
-    $$('.tab', tabs).forEach(t => t.classList.toggle('is-active', t.dataset.view === id));
-    $$('[data-view-panel]').forEach(p => { const on = p.dataset.viewPanel === id; p.hidden = !on; if (on) $$('.stagger', p).forEach((e, i) => e.style.setProperty('--stagger-index', i)); });
-    tabBar(); pills();
+    const ids = $$('.tab', tabs).map(t => t.dataset.view);
+    $$('.tab', tabs).forEach(t => { const on = t.dataset.view === id; t.classList.toggle('is-active', on); t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; });
+    $$('[data-view-panel]').filter(p => ids.includes(p.dataset.viewPanel)).forEach(p => { const on = p.dataset.viewPanel === id; p.setAttribute('role', 'tabpanel'); p.hidden = !on; if (on) $$('.stagger', p).forEach((e, i) => e.style.setProperty('--stagger-index', i)); });
+    pills();
+  }
+  /* Pages : [data-goto="id"] affiche [data-page="id"] */
+  function showPage(id) {
+    $$('[data-page]').forEach(p => { p.hidden = p.dataset.page !== id; });
+    $$('.nav-item[data-goto]').forEach(b => b.classList.toggle('is-active', b.dataset.goto === id));
+    const page = $(`[data-page="${CSS.escape(id)}"]`), pane = page && page.closest('.pane'); if (pane) pane.scrollTop = 0;
+    pills(); enter(page); emit('page', id);
+  }
+
+  /* ---------- Capsule ---------- */
+  /* Met à jour sur place : garde le focus et le survol, laisse les transitions jouer */
+  function patch(a, b) {
+    [...b.childNodes].forEach((n, i) => {
+      const o = a.childNodes[i];
+      if (!o) { a.append(n.cloneNode(true)); return; }
+      if (o.nodeName !== n.nodeName) { o.replaceWith(n.cloneNode(true)); return; }
+      if (n.nodeType !== 1) { if (o.data !== n.data) o.data = n.data; return; }
+      [...o.attributes].forEach(x => { if (!n.hasAttribute(x.name) && !['style', 'aria-description'].includes(x.name)) o.removeAttribute(x.name); });
+      [...n.attributes].forEach(x => { if (o.getAttribute(x.name) !== x.value) o.setAttribute(x.name, x.value); });
+      if (n.dataset && n.dataset.tip) o.setAttribute('aria-description', n.dataset.tip);
+      patch(o, n);
+    });
+    while (a.childNodes.length > b.childNodes.length) a.lastChild.remove();
+  }
+  /* DS.capsule(élément, rôle, contenu) : même rôle, mise à jour discrète ; nouveau rôle, le contenu change en fondu.
+     contenu : fragment DOM, ou chaîne HTML écrite par l'app. Échapper toute donnée venue de l'extérieur. */
+  function capsule(el, role, content) {
+    let next = content; if (typeof content === 'string') { const t = document.createElement('template'); t.innerHTML = content; next = t.content; }
+    const glyph = () => $('.round use', el)?.getAttribute('href'), before = glyph(), focus = el.contains(document.activeElement);
+    if (el.dataset.role !== role) {
+      el.replaceChildren(next.cloneNode(true)); el.dataset.role = role;
+      animate($('.capsule-context', el), [{ opacity: 0, transform: 'translateY(8px)' }, {}], 220);
+      animate($('.capsule-tools', el), [{ opacity: 0, transform: 'translateY(8px)' }, {}], 220, { delay: 40 });
+      if (focus) $('.round', el)?.focus({ preventScroll: true });
+    } else patch(el, next);
+    if (before && before !== glyph()) animate($('.round .icon', el), [{ opacity: 0, transform: 'scale(.55)' }, {}], 180);
+  }
+
+  /* ---------- Poignée du menu : souris, doigt, flèches du clavier, double-clic pour revenir ---------- */
+  function resizer(h) {
+    const px = t => parseFloat(getComputedStyle(R).getPropertyValue(t));
+    const set = w => { w = Math.round(Math.max(px('--sidebar-w-min'), Math.min(px('--sidebar-w-max'), w))); R.style.setProperty('--sidebar-w', w + 'px'); h.setAttribute('aria-valuenow', w); pills(); emit('sidebar', w); };
+    h.setAttribute('role', 'separator'); h.setAttribute('aria-orientation', 'vertical'); h.setAttribute('aria-valuemin', px('--sidebar-w-min')); h.setAttribute('aria-valuemax', px('--sidebar-w-max')); h.setAttribute('aria-valuenow', px('--sidebar-w'));
+    h.addEventListener('pointerdown', e => { h.setPointerCapture(e.pointerId); h.classList.add('is-dragging'); });
+    h.addEventListener('pointermove', e => { if (h.classList.contains('is-dragging')) set(e.clientX - h.parentElement.getBoundingClientRect().left); });
+    ['pointerup', 'pointercancel'].forEach(n => h.addEventListener(n, () => h.classList.remove('is-dragging')));
+    h.addEventListener('dblclick', () => { R.style.removeProperty('--sidebar-w'); pills(); emit('sidebar', null); });
+    h.addEventListener('keydown', e => { const d = { ArrowLeft: -16, ArrowRight: 16 }[e.key]; if (d) { e.preventDefault(); set(h.parentElement.offsetWidth + d); } });
   }
 
   /* ---------- API publique ---------- */
-  const mark = (attr, val) => $$('[' + attr + ']').forEach(b => b.classList.toggle('is-active', b.getAttribute(attr) === val));
+  const mark = (attr, val) => $$(`[${attr}]`).forEach(b => b.classList.toggle('is-active', b.getAttribute(attr) === val));
+  const axis = (name, value) => { swap(() => { R.dataset[name] = value; mark(`data-${name}-set`, value); refineAccent(); }); emit(name, value); };
   const DS = {
-    setTheme(t) { swap(() => { R.dataset.theme = t; mark('data-theme-set', t); applyOnAccent(); pills(); }); syncInputs(); },
-    setStyle(s) { swap(() => { R.dataset.style = s; mark('data-style-set', s); pills(); tabBar(); }); },
-    setHue(h) { const go = () => { clearOverrides(); state.hue = +h; R.style.setProperty('--accent-hue', h); applyStates(); $$('.swatch').forEach(b => b.classList.toggle('is-active', b.dataset.hue == h)); applyOnAccent(); pills(); }; isCustom() ? swap(go) : go(); syncInputs(); },
-    setAccent(hex) {
-      const [h, s, l] = toHsl(hex), S = R.style; state.hue = h; applyStates();
-      S.setProperty('--accent-hue', h); S.setProperty('--accent', hex);
-      S.setProperty('--accent-2', `hsl(${(h + 34) % 360} ${s}% ${l}%)`); S.setProperty('--accent-3', `hsl(${(h + 326) % 360} ${s}% ${l}%)`);
-      S.setProperty('--accent-soft', `hsl(${h} ${s}% ${l}% / .16)`); S.setProperty('--text-on-accent', onAccent(hex));
-      $$('.swatch').forEach(b => b.classList.remove('is-active')); pills(); syncInputs();
-    },
-    resetPalette() { swap(() => { clearOverrides(); applyOnAccent(); }); syncInputs(); },
-    setMotion(reducedOn) { reducedOn ? R.dataset.motion = 'reduced' : delete R.dataset.motion; },
+    setTheme: v => axis('theme', v), setSurface: v => axis('surface', v), setDensity: v => axis('density', v), setNav: v => axis('nav', v),
+    setAccent(value) { if (!/^#[0-9a-f]{6}$/i.test(value)) throw new TypeError('Accent attendu au format #rrggbb'); ['--accent-2', '--accent-3'].forEach(t => R.style.removeProperty(t)); R.style.setProperty('--accent', value); refineAccent(); emit('accent', value); },
+    resetAccent() { ['--accent', '--accent-2', '--accent-3'].forEach(t => R.style.removeProperty(t)); refineAccent(); emit('accent', null); },
+    setMotion(on) { R.dataset.motion = on ? 'full' : 'reduced'; if (!on) document.getAnimations().forEach(a => a.effect.getComputedTiming().endTime !== Infinity && a.finish()); emit('motion', on); },   // réglage de l'app, jamais déduit du système
+    showPage, enter, animate, after, capsule, refresh: pills,
   };
+
+  /* ---------- Infobulle : survol immobile, focus clavier, appui long ; Échap la ferme ---------- */
+  function tooltips() {
+    let tip = $('.tooltip'); if (!tip) { tip = document.createElement('div'); tip.className = 'tooltip'; tip.setAttribute('role', 'tooltip'); document.body.append(tip); }
+    let timer, press, touching = false; const tipOf = n => n.closest && n.closest('[data-tip]');
+    const delay = () => parseFloat(getComputedStyle(R).getPropertyValue('--tooltip-delay')) || 1500;
+    const place = e => { if (!e.isConnected) return; tip.textContent = e.dataset.tip; const r = e.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight; tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; tip.style.top = (r.bottom + 8 + h > innerHeight ? r.top - h - 8 : r.bottom + 8) + 'px'; tip.classList.add('is-active'); };
+    const hide = () => { clearTimeout(timer); clearTimeout(press); tip.classList.remove('is-active'); };
+    document.addEventListener('mouseover', ev => { const e = tipOf(ev.target); if (e && !e.contains(ev.relatedTarget)) { clearTimeout(timer); timer = setTimeout(() => place(e), delay()); } });
+    document.addEventListener('mouseout', ev => { const e = tipOf(ev.target); if (e && !e.contains(ev.relatedTarget)) hide(); });
+    document.addEventListener('mousedown', hide); document.addEventListener('focusout', hide);
+    document.addEventListener('focusin', ev => { if (ev.target.matches && ev.target.matches('[data-tip]:focus-visible')) place(ev.target); });
+    document.addEventListener('keydown', ev => { if (ev.key === 'Escape') hide(); }, true);
+    document.addEventListener('touchstart', ev => { const e = tipOf(ev.target); if (!e) return; touching = true; press = setTimeout(() => { place(e); timer = setTimeout(hide, 3000); }, 500); }, { passive: true });
+    ['touchend', 'touchmove', 'touchcancel'].forEach(n => document.addEventListener(n, () => { clearTimeout(press); setTimeout(() => { touching = false; }, 800); }, { passive: true }));
+    document.addEventListener('contextmenu', ev => { if (touching && tipOf(ev.target)) ev.preventDefault(); });
+    const describe = root => $$('[data-tip]', root).forEach(e => e.setAttribute('aria-description', e.dataset.tip)); describe(document);
+    new MutationObserver(list => list.forEach(rec => rec.addedNodes.forEach(n => { if (n.nodeType === 1) { if (n.dataset && n.dataset.tip) n.setAttribute('aria-description', n.dataset.tip); describe(n); } }))).observe(document.body, { childList: true, subtree: true });
+  }
 
   /* ---------- Initialisation ---------- */
   function init() {
-    R.dataset.theme = R.dataset.theme || 'dark'; R.dataset.style = R.dataset.style || 'graphite';
-    state.hue = parseFloat(getComputedStyle(R).getPropertyValue('--accent-hue')) || 268;
-    $$('.swatch').forEach(b => { b.style.background = `hsl(${b.dataset.hue} 72% 62%)`; b.onclick = () => DS.setHue(b.dataset.hue); });
-    $$('[data-theme-set]').forEach(b => b.onclick = () => DS.setTheme(b.dataset.themeSet));
-    $$('[data-style-set]').forEach(b => b.onclick = () => DS.setStyle(b.dataset.styleSet));
-    $$('[data-reset-palette]').forEach(b => b.onclick = DS.resetPalette);
-    $$('.color-input').forEach(i => i.oninput = () => {
-      if (i.dataset.token === '--accent') DS.setAccent(i.value); else { R.style.setProperty(i.dataset.token, i.value); syncInputs(); }
+    Object.entries({ theme: 'dark', surface: 'chalk', density: 'medium', nav: 'side', motion: 'full' }).forEach(([k, v]) => { R.dataset[k] = R.dataset[k] || v; });
+    ['theme', 'surface', 'density', 'nav'].forEach(k => mark(`data-${k}-set`, R.dataset[k]));
+    $$('.swatch[data-accent]').forEach(b => { b.style.background = b.dataset.accent; });
+    document.addEventListener('click', ev => {
+      const t = ev.target.closest && ev.target.closest('button,[data-goto]'); if (!t || t.disabled) return; const d = t.dataset;
+      if (d.themeSet) DS.setTheme(d.themeSet); if (d.surfaceSet) DS.setSurface(d.surfaceSet); if (d.densitySet) DS.setDensity(d.densitySet); if (d.navSet) DS.setNav(d.navSet);
+      if ('themeToggle' in d) DS.setTheme(R.dataset.theme === 'dark' ? 'light' : 'dark');
+      if (t.matches('.swatch') && d.accent) DS.setAccent(d.accent); if ('resetAccent' in d) DS.resetAccent();
+      if (d.goto) showPage(d.goto); else if (t.matches('.nav-item')) { $$('.nav-item', t.closest('.nav')).forEach(x => x.classList.toggle('is-active', x === t)); pills(); }
+      if (t.matches('.tab')) showTab(t.closest('.tabs'), d.view);
+      if (t.matches('.switch')) { const on = !t.classList.contains('is-active'); t.classList.toggle('is-active', on); t.setAttribute('aria-checked', on); t.dispatchEvent(new CustomEvent('ds:switch', { bubbles: true, detail: { on } })); }
     });
-    $$('.switch').forEach(s => s.onclick = () => { s.classList.toggle('is-active'); s.setAttribute('aria-checked', s.classList.contains('is-active')); });
-    $$('.nav').forEach(n => $$('.nav-item', n).forEach(x => x.onclick = () => { $$('.nav-item', n).forEach(y => y.classList.toggle('is-active', y === x)); pills(); }));
-    $$('.tabs').forEach(tabs => $$('.tab', tabs).forEach(t => t.onclick = () => showTab(tabs, t.dataset.view)));
-    const first = $('.tabs .tab.is-active'); if (first) showTab(first.closest('.tabs'), first.dataset.view);
-
-    /* Infobulle : apparaît après --tooltip-delay d'immobilité (et au focus clavier [reco]) */
-    const tip = $('.tooltip'); let tm;
-    const place = e => { tip.textContent = e.dataset.tip; const r = e.getBoundingClientRect(), w = tip.offsetWidth; tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; tip.style.top = (r.bottom + 8) + 'px'; tip.classList.add('is-active'); };
-    const hide = () => { clearTimeout(tm); tip.classList.remove('is-active'); };
-    $$('[data-tip]').forEach(e => {
-      e.addEventListener('mouseenter', () => { tm = setTimeout(() => place(e), parseFloat(getComputedStyle(R).getPropertyValue('--tooltip-delay')) || 1500); });
-      e.addEventListener('mouseleave', hide); e.addEventListener('mousedown', hide); e.addEventListener('blur', hide);
-      e.addEventListener('focus', () => { if (e.matches(':focus-visible')) place(e); });
+    document.addEventListener('keydown', ev => {   // flèches dans les onglets
+      const t = ev.target.closest && ev.target.closest('.tab'), d = { ArrowLeft: -1, ArrowRight: 1 }[ev.key]; if (!t || !d) return;
+      const all = $$('.tab', t.closest('.tabs')), n = all[(all.indexOf(t) + d + all.length) % all.length]; ev.preventDefault(); showTab(t.closest('.tabs'), n.dataset.view); n.focus();
     });
-    pills(); tabBar(); mark('data-theme-set', R.dataset.theme); mark('data-style-set', R.dataset.style); applyOnAccent(); applyStates(); syncInputs();
-    $$('.swatch').forEach(b => b.classList.toggle('is-active', b.dataset.hue == state.hue)); pills();
-    addEventListener('resize', () => { tabBar(); pills(); });
-    if (document.fonts) document.fonts.ready.then(() => { tabBar(); pills(); });
+    document.addEventListener('input', ev => { const i = ev.target; if (!i.matches || !i.matches('.color-input')) return; const t = i.dataset.token || '--accent'; if (t === '--accent') DS.setAccent(i.value); else { R.style.setProperty(t, i.value); refineAccent(); } });
+    $$('.tabs').forEach(tabs => { const a = $('.tab.is-active', tabs) || $('.tab', tabs); if (a) showTab(tabs, a.dataset.view); });
+    $$('.resizer').forEach(resizer); tooltips(); refineAccent();
+    addEventListener('resize', pills);
+    if (document.fonts) document.fonts.ready.then(pills);
   }
   window.DS = DS;
   document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', init) : init();

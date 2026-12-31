@@ -139,6 +139,63 @@ muette, inventaire identique avant et après (dossiers, raccourcis, registre).
 Limites : le style de l'outil garde l'accent bleu de Windows (bouton principal, cases, champ
 actif), accepté par le propriétaire ; non essayé sur un PC neuf, avec un compte standard ni à une échelle d'affichage élevée.
 
+## Étape 13 : nouvelle interface (version 2.0.0)
+
+Tous les écrans suivent la signature visuelle version 3 : accent `#0037ff`, fond craie, densité aérée,
+menu en rail, Capsule flottante. Les fichiers du design system (`tokens.css`, `components.*`,
+`composites.*`, `fonts.css`) sont copiés sans modification ; ce qui est propre à Omnivia est dans
+`ui/app.css`. Le moteur ne change pas, sauf la couleur d’accentuation (libre, enregistrée `#rrggbb`) et
+une taille de vignette de plus (512).
+
+La Capsule a quatre rôles : lecture en cours, visionneuse, diaporama, sélection. Écarts avec la
+maquette : grille régulière groupée par mois (la liste ne donne pas les dimensions des images) et une
+seule couverture par album.
+
+| Contrôle (31/12/2026) | Résultat |
+|---|---|
+| `cargo test --workspace`, Windows (MSVC) | 93 réussis, 0 échec, 1 ignoré (essai de volume) |
+| `cargo clippy -D warnings`, `cargo fmt --check`, Windows | aucune alerte |
+| `smoke.mjs` sous WSL à 1240 × 820, 1920 × 1080 et 560 × 560 | 118 contrôles réussis à chaque taille |
+| `check_conformity.py` | 0 erreur, 0 avertissement |
+| Écrans avec des données inventées (Chrome), sombre et clair | 87 captures, aucun débordement |
+| Trois relectures (design, clavier et contrastes, code), puis contre-vérification | défauts bloquants et importants corrigés |
+| Installateur : variante séparée installée puis retirée en mode muet | réussi, aucun fichier restant |
+
+Acceptées par le propriétaire le 31/12/2026 : la couleur `--accent-strong` (encore marquée `ds-pending` dans
+`ui/app.css`), et la Capsule de Retoucher et d'Imprimer, qui garde la musique au lieu du geste de l'écran.
+
+Non vérifié : la vraie interface sous Windows (WebView2), la mise à jour depuis une 1.0.0 installée,
+un vrai lecteur d'écran.
+
+## Étape 14 : demandes du propriétaire avant la 2.0.0
+
+Liste reçue le 31/12/2026 après un premier essai sur le PC du propriétaire. Résumé pour l'usage :
+`CHANGELOG.md`. Points techniques :
+
+- **Base** : migration `schema_v6.sql` (écoutes, pochettes, exclusion d'un fichier précis).
+- **File d'attente** : dans `crates/player`, en mémoire seulement ; les prioritaires en tête. La liste
+  reprend ensuite à la piste qui suit celle qui jouait.
+- **Écoute comptée** après trente secondes, ou la moitié d'une piste courte.
+- **Spectre** : niveaux réels calculés par FFmpeg, par morceaux de trente secondes, jamais simulés. Il
+  est absent si le format n'est pas dans le FFmpeg livré (WebM, MKV, AVI) ou si les animations sont
+  coupées.
+- **Ordre et boucle des vidéos** (`ui/components/route.js`) : sur la liste ouverte, gardés jusqu'à la
+  fermeture. Une vue compte comme une écoute. Essayé avec de vraies vidéos dans Edge, neuf parcours.
+- **Pochettes** : gardées dans la base, attachées au contenu ; aucun fichier n'est modifié.
+- **« Ouvrir avec »** : inscription par utilisateur, sans jamais prendre la place par défaut. Un fichier
+  hors bibliothèque reçoit un identifiant négatif, en mémoire. Un test compare les extensions de
+  l'installateur à celles de `crates/core`.
+
+Exécuté le 31/12/2026 : 111 essais Rust sous Windows, 142 contrôles de bout en bout sous Linux dans
+trois tailles de fenêtre, conformité de l'interface (0 erreur), captures sombres et claires. Deux
+relectures critiques (code, interface) ; leurs défauts importants sont corrigés.
+
+Limites : l'extrait ne lit pas WMA ni AIFF (la lecture complète, oui). « Retirer d'Omnivia » retire
+aussi les copies identiques, les favoris et les récents du fichier.
+
+Non vérifié : sous Windows, « Ouvrir avec » et la page des applications par défaut après une vraie
+installation, le son de la notification, l'extrait et le spectre d'une vidéo dans WebView2.
+
 ## Problèmes connus
 
 - Après une coupure pendant une copie, un fichier `.omnivia-tmp-…` peut rester un jour ; l'analyse

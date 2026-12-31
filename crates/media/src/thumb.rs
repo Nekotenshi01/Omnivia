@@ -121,8 +121,12 @@ pub fn cover(path: &Path, size: u32) -> Result<Vec<u8>> {
         .flat_map(|tag| tag.pictures())
         .next()
         .ok_or(Error::Unsupported)?;
-    let mut reader =
-        image::ImageReader::new(std::io::Cursor::new(picture.data())).with_guessed_format()?;
+    shrink(picture.data(), size)
+}
+
+/// Réduit une image déjà en mémoire, en JPEG d’au plus `size` pixels de côté.
+pub fn shrink(image: &[u8], size: u32) -> Result<Vec<u8>> {
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(image)).with_guessed_format()?;
     let mut limits = image::Limits::default();
     limits.max_alloc = Some(128 * 1024 * 1024);
     reader.limits(limits);

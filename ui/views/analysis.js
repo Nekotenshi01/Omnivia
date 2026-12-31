@@ -1,15 +1,12 @@
 // Carte « Analyse » : avancement, compteurs et fichiers non lus. Construite une
 // fois par affichage puis mise à jour sur place, pour ne pas déplacer le focus.
 import { el, icon } from '../components/dom.js';
-import { size } from '../components/format.js';
 import { t } from '../i18n.js';
 
 const COUNTERS = [
-  ['images', 'nav.images'], ['videos', 'nav.videos'], ['audios', 'nav.music'],
-  ['bytes', 'index.size'], ['duplicates', 'index.duplicates'], ['missing', 'index.missing'],
+  ['duplicates', 'index.duplicates'], ['missing', 'index.missing'],
   ['online', 'index.online'], ['errors', 'index.errors'], ['denied_folders', 'index.denied'],
 ];
-const ALWAYS = ['images', 'videos', 'audios', 'bytes'];
 
 export function analysisCard({ index, invoke, actions }) {
   const status = el('p', { role: 'status' });
@@ -19,12 +16,12 @@ export function analysisCard({ index, invoke, actions }) {
     const value = el('b', {});
     return { key, value, row: el('li', {}, el('span', { class: 'grow' }, t(label)), value) };
   });
-  const start = el('button', { type: 'button', class: 'btn primary', id: 'analyze', onclick: () => actions.analysis('start_analysis') }, t('index.start'));
+  const start = el('button', { type: 'button', class: 'btn primary', id: 'analyze', onclick: () => actions.analysis('start_analysis') }, icon('search'), t('index.start'));
   const cancel = el('button', { type: 'button', class: 'btn', id: 'cancel-analysis', onclick: () => actions.analysis('cancel_analysis') }, t('index.cancel'));
   const problems = el('ul', { class: 'list', id: 'problems' });
   let shown = '';
 
-  const node = el('section', { class: 'card stagger', id: 'analysis' },
+  const node = el('section', { class: 'card', id: 'analysis' },
     el('h2', {}, t('index.title')),
     status, progress, warning,
     el('ul', { class: 'list' }, ...counters.map((c) => c.row)),
@@ -54,11 +51,11 @@ export function analysisCard({ index, invoke, actions }) {
       progress.removeAttribute('value');
     }
     warning.hidden = engine.error !== 'watch';
-    cancel.disabled = !busy;
+    cancel.hidden = !busy;
     start.disabled = busy;
     counters.forEach(({ key, value, row }) => {
-      value.textContent = key === 'bytes' ? size(summary[key]) : String(summary[key]);
-      row.hidden = !ALWAYS.includes(key) && !summary[key];
+      value.textContent = summary[key].toLocaleString(document.documentElement.lang);
+      row.hidden = !summary[key];
     });
     const signature = [summary.errors, summary.online, summary.denied_folders].join();
     if (signature !== shown) {

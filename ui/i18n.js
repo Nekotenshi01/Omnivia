@@ -7,8 +7,14 @@ let language = 'fr';
 
 export const t = (key, values = {}) => {
   const text = DICTIONARIES[language][key] ?? fr[key] ?? key;
-  return text.replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
+  return text
+    // {nombre|singulier|pluriel} : en français, zéro est au singulier.
+    .replace(/\{(\w+)\|([^|}]*)\|([^}]*)\}/g, (match, name, one, many) => (new Intl.PluralRules(language).select(Number(values[name])) === 'one' ? one : many))
+    .replace(/\{(\w+)\}/g, (match, name) => (typeof values[name] === 'number' ? values[name].toLocaleString(language) : values[name] ?? match));
 };
+
+/** « Retirer : D:\\Photos » : une action et ce qu’elle vise. */
+export const named = (action, name) => t('named', { action, name });
 
 export function setLanguage(next) {
   language = next in DICTIONARIES ? next : 'fr';

@@ -1,12 +1,15 @@
 //! Commandes du lecteur et des playlists. La page ne désigne que des identifiants.
 
-use omnivia_core::queue::Repeat;
-use omnivia_player::{Snapshot, Track};
+use omnivia_core::media::Media;
+use omnivia_core::queue::{Repeat, Shuffle};
+use omnivia_player::spectrum::Spectrum;
+use omnivia_player::{Snapshot, Track, Waiting};
 use omnivia_store::{Playlist, Song, Store};
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
-use crate::player::{remember, tracks, Handle};
+use crate::opened::Opened;
+use crate::player::{remember, reorder, tracks, Handle};
 use crate::{log, Library};
 
 const PAGE: usize = 200;
@@ -48,38 +51,49 @@ pub async fn get_songs(app: AppHandle, pages: usize) -> Answer<Songs> {
     .await
 }
 
-fn songs_of(store: &Store, ids: &[i64]) -> Answer<Vec<Song>> {
+/// Identifiant négatif : fichier ouvert depuis Windows, hors de la bibliothèque.
+fn songs_of(store: &Store, opened: &Opened, ids: &[i64]) -> Answer<Vec<Song>> {
     let mut songs = Vec::with_capacity(ids.len());
     for &id in ids {
-        songs.extend(store.song(id).map_err(code)?);
+        songs.extend(if id < 0 {
+            opened.song(id)
+        } else {
+            store.song(id).map_err(code)?
+        });
     }
     Ok(songs)
 }
 
-/// Lit la liste donnée à partir de `start` ; sans liste, toute la musique.
+fn facts_of(store: &Store, list: &[Track]) -> Answer<Vec<omnivia_core::queue::Fact>> {
+    let ids: Vec<i64> = list.iter().map(|t| t.id).collect();
+    store.facts(&ids).map_err(code)
+}
+
+/// Lit la liste donnée à partir de `start`, ou selon l’ordre d’écoute ; sans
+/// liste, toute la musique.
 #[tauri::command]
 pub async fn play_songs(
     app: AppHandle,
     ids: Option<Vec<i64>>,
-    start: usize,
-    shuffle: Option<bool>,
+    start: Option<usize>,
+    shuffle: Option<Shuffle>,
 ) -> Answer<Snapshot> {
+    let opened = app.state::<Opened>().inner().clone();
     work(app, move |store, player| {
         let songs = match ids {
-            Some(ids) => songs_of(store, &ids)?,
+            Some(ids) => songs_of(store, &opened, &ids)?,
             None => store.songs().map_err(code)?,
         };
         if songs.is_empty() {
             return Err("not_found");
         }
         let list = tracks(songs);
+        let facts = facts_of(store, &list)?;
         let now = player
             .ask(move |c| {
-                if let Some(shuffle) = shuffle {
-                    c.set_shuffle(shuffle);
-                }
-                let start = start.min(list.len() - 1);
-                c.play_tracks(list, start, None);
+                let shuffle = shuffle.unwrap_or(c.snapshot().shuffle);
+                let start = start.map(|start| start.min(list.len() - 1));
+                c.play_list(list, start, None, shuffle, facts);
                 c.snapshot()
             })
             .ok_or("player")?;
@@ -97,10 +111,10 @@ pub async fn play_playlist(app: AppHandle, id: i64, item: Option<i64>) -> Answer
         let list = playlists.iter().find(|p| p.id == id).ok_or("not_found")?;
         let (shuffle, repeat) = (list.shuffle, list.repeat);
         let mut songs = Vec::new();
-        let mut start = 0;
+        let mut start = None;
         for line in store.playlist_items(id).map_err(code)? {
             if Some(line.id) == item {
-                start = songs.len();
+                start = Some(songs.len());
             }
             if let Some(file) = line.file {
                 songs.extend(store.song(file).map_err(code)?);
@@ -110,12 +124,12 @@ pub async fn play_playlist(app: AppHandle, id: i64, item: Option<i64>) -> Answer
             return Err("not_found");
         }
         let queue = tracks(songs);
+        let facts = facts_of(store, &queue)?;
         player
             .ask(move |c| {
                 c.set_repeat(repeat);
-                c.set_shuffle(shuffle);
-                let start = start.min(queue.len() - 1);
-                c.play_tracks(queue, start, Some(id));
+                let start = start.map(|start| start.min(queue.len() - 1));
+                c.play_list(queue, start, Some(id), shuffle, facts);
                 c.snapshot()
             })
             .ok_or("player")
@@ -128,10 +142,22 @@ pub async fn get_player(app: AppHandle) -> Answer<Snapshot> {
     Ok(app.state::<Handle>().snapshot())
 }
 
+/// La liste en cours, et la file d’attente qui passe avant sa suite.
+#[derive(Serialize)]
+pub struct Queue {
+    tracks: Vec<Track>,
+    waiting: Vec<Waiting>,
+}
+
 #[tauri::command]
-pub async fn get_queue(app: AppHandle) -> Answer<Vec<Track>> {
+pub async fn get_queue(app: AppHandle) -> Answer<Queue> {
     work(app, |_, player| {
-        player.ask(|c| c.tracks().to_vec()).ok_or("player")
+        player
+            .ask(|c| Queue {
+                tracks: c.tracks().to_vec(),
+                waiting: c.waiting().to_vec(),
+            })
+            .ok_or("player")
     })
     .await
 }
@@ -145,7 +171,18 @@ pub async fn player_command(
     work(app, move |store, player| {
         let number = value.unwrap_or(0.0);
         let index = number.max(0.0) as usize;
-        let keep = matches!(action.as_str(), "volume" | "shuffle" | "repeat");
+        let keep = matches!(action.as_str(), "volume" | "repeat");
+        if action == "shuffle" {
+            let order = match index {
+                1 => Shuffle::Random,
+                2 => Shuffle::Least,
+                3 => Shuffle::Favorites,
+                _ => Shuffle::Off,
+            };
+            let now = reorder(store, player, order).ok_or("player")?;
+            remember(store, &now);
+            return Ok(now);
+        }
         let now = player
             .ask(move |c| {
                 match action.as_str() {
@@ -155,7 +192,11 @@ pub async fn player_command(
                     "previous" => c.previous(),
                     "seek" => c.seek(number as i64),
                     "volume" => c.set_volume(number),
-                    "shuffle" => c.set_shuffle(number > 0.0),
+                    "play" => c.play(),
+                    "pause" => c.pause(),
+                    "play_waiting" => c.play_waiting(index),
+                    "dequeue" => c.dequeue(index),
+                    "clear_waiting" => c.clear_waiting(),
                     "repeat" => c.set_repeat(match index {
                         1 => Repeat::All,
                         2 => Repeat::One,
@@ -250,6 +291,127 @@ pub async fn get_playlist(app: AppHandle, id: i64) -> Answer<Vec<Line>> {
             });
         }
         Ok(lines)
+    })
+    .await
+}
+
+/// Met des pistes à la fin de la file d’attente.
+#[tauri::command]
+pub async fn enqueue(app: AppHandle, ids: Vec<i64>) -> Answer<Snapshot> {
+    let opened = app.state::<Opened>().inner().clone();
+    work(app, move |store, player| {
+        let songs = songs_of(store, &opened, &ids)?;
+        if songs.is_empty() {
+            return Err("not_found");
+        }
+        let list = tracks(songs);
+        player
+            .ask(move |c| {
+                c.enqueue(list);
+                c.snapshot()
+            })
+            .ok_or("player")
+    })
+    .await
+}
+
+/// Rend une piste prioritaire, ou annule sa priorité.
+#[tauri::command]
+pub async fn toggle_priority(app: AppHandle, id: i64) -> Answer<Snapshot> {
+    let opened = app.state::<Opened>().inner().clone();
+    work(app, move |store, player| {
+        let track = tracks(songs_of(store, &opened, &[id])?)
+            .pop()
+            .ok_or("not_found")?;
+        player
+            .ask(move |c| {
+                c.toggle_priority(track);
+                c.snapshot()
+            })
+            .ok_or("player")
+    })
+    .await
+}
+
+/// Calcul du spectre ; absent sans FFmpeg.
+pub struct Levels(pub Option<Spectrum>);
+
+/// Niveaux sonores d’un extrait, pour le spectre affiché.
+#[tauri::command]
+pub async fn get_levels(app: AppHandle, id: i64, from: u64) -> Answer<tauri::ipc::Response> {
+    let handle = app.clone();
+    work(app, move |store, _| {
+        let levels = handle.state::<Levels>();
+        let spectrum = levels.0.as_ref().ok_or("unsupported")?;
+        let record = handle.state::<Opened>().file(store, id)?;
+        if record.media == Media::Image || record.state != "present" {
+            return Err("unsupported");
+        }
+        // Fichier momentanément indisponible : l’interface réessaiera.
+        std::fs::File::open(&record.path).map_err(|_| "file_io")?;
+        spectrum
+            .levels(&record.path, from)
+            .map_err(|_| "unsupported")
+    })
+    .await
+    .map(tauri::ipc::Response::new)
+}
+
+/// Fait choisir une image et la réduit ; `None` si l’utilisateur renonce.
+async fn pick_cover(app: &AppHandle) -> Answer<Option<Vec<u8>>> {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::tools::choose_image(&app)
+            .map(|path| {
+                omnivia_media::thumbnail(&path, 1024).map_err(|error| {
+                    log::write(&format!("pochette refusée : {error}"));
+                    "bad_image"
+                })
+            })
+            .transpose()
+    })
+    .await
+    .map_err(|_| "database")?
+}
+
+/// Pochette d’une musique ou d’une vidéo, gardée dans Omnivia : le fichier n’est
+/// pas modifié. Renvoie faux si l’utilisateur renonce.
+#[tauri::command]
+pub async fn choose_artwork(app: AppHandle, id: i64) -> Answer<bool> {
+    let Some(image) = pick_cover(&app).await? else {
+        return Ok(false);
+    };
+    work(app, move |store, _| {
+        store.set_artwork(id, Some(&image)).map_err(code)?;
+        Ok(true)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn remove_artwork(app: AppHandle, id: i64) -> Answer<()> {
+    work(app, move |store, _| {
+        store.set_artwork(id, None).map_err(code)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn choose_playlist_cover(app: AppHandle, id: i64) -> Answer<bool> {
+    let Some(image) = pick_cover(&app).await? else {
+        return Ok(false);
+    };
+    work(app, move |store, _| {
+        store.set_playlist_cover(id, Some(&image)).map_err(code)?;
+        Ok(true)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn remove_playlist_cover(app: AppHandle, id: i64) -> Answer<()> {
+    work(app, move |store, _| {
+        store.set_playlist_cover(id, None).map_err(code)
     })
     .await
 }

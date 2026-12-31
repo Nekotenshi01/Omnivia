@@ -14,11 +14,15 @@ export const closeDialog = () => { window.DSModal.close(scrim()); };
 export const isDialogOpen = () => !scrim().hidden;
 
 /** Un double clic ne doit pas lancer l’action deux fois. */
+const busy = new WeakSet();
 export const once = (action) => async (event) => {
-  const button = event.currentTarget;
-  if (button.disabled) return;
-  button.disabled = true;
-  try { await action(event); } finally { button.disabled = false; }
+  event.preventDefault();
+  const source = event.currentTarget;
+  if (busy.has(source)) return;
+  busy.add(source);
+  // « disabled » ferait perdre le focus du clavier.
+  source.setAttribute('aria-busy', 'true');
+  try { await action(event); } finally { busy.delete(source); source.removeAttribute('aria-busy'); }
 };
 
 export const dialogButton = (label, onclick, kind = '', id) => el('button', { type: 'button', class: `btn ${kind}`.trim(), id: id ?? '', onclick: once(onclick) }, label);

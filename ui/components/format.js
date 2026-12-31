@@ -19,3 +19,11 @@ export function mediaDate(text) {
   const shown = new Date(year, month - 1, day).toLocaleDateString(document.documentElement.lang);
   return text.length > 10 ? `${shown} ${text.slice(11)}` : shown;
 }
+
+/** Titre d’un groupe de fichiers : « Décembre 2026 », ou l’année seule si le mois manque. */
+export function month(text) {
+  if (!text || text.length < 7) return text || t('date.unknown');
+  const [year, number] = text.slice(0, 7).split('-').map(Number);
+  const label = new Date(year, number - 1, 1).toLocaleDateString(document.documentElement.lang, { month: 'long', year: 'numeric' });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}

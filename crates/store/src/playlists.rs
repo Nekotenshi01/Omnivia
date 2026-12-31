@@ -1,6 +1,6 @@
 //! Playlists : créer, renommer, supprimer, ajouter, retirer et ordonner des pistes.
 
-use omnivia_core::queue::Repeat;
+use omnivia_core::queue::{Repeat, Shuffle};
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 
@@ -14,8 +14,10 @@ pub struct Playlist {
     pub id: i64,
     pub name: String,
     pub count: i64,
-    pub shuffle: bool,
+    pub shuffle: Shuffle,
     pub repeat: Repeat,
+    /// Moment où la pochette a été choisie ; absent sans pochette.
+    pub cover: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -60,7 +62,8 @@ fn found(changed: usize) -> Result<()> {
 impl Store {
     pub fn playlists(&self) -> Result<Vec<Playlist>> {
         let mut statement = self.0.prepare(
-            "SELECT p.id, p.name, COUNT(i.id), p.shuffle, p.repeat FROM playlists p
+            "SELECT p.id, p.name, COUNT(i.id), p.shuffle, p.repeat, p.cover_changed
+             FROM playlists p
              LEFT JOIN playlist_items i ON i.playlist = p.id
              GROUP BY p.id ORDER BY p.name COLLATE NOCASE",
         )?;
@@ -69,12 +72,18 @@ impl Store {
                 id: r.get(0)?,
                 name: r.get(1)?,
                 count: r.get(2)?,
-                shuffle: r.get(3)?,
+                shuffle: match r.get::<_, i64>(3)? {
+                    1 => Shuffle::Random,
+                    2 => Shuffle::Least,
+                    3 => Shuffle::Favorites,
+                    _ => Shuffle::Off,
+                },
                 repeat: match r.get::<_, String>(4)?.as_str() {
                     "all" => Repeat::All,
                     "one" => Repeat::One,
                     _ => Repeat::Off,
                 },
+                cover: r.get(5)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -105,10 +114,10 @@ impl Store {
         )
     }
 
-    pub fn set_playlist_modes(&self, id: i64, shuffle: bool, repeat: Repeat) -> Result<()> {
+    pub fn set_playlist_modes(&self, id: i64, shuffle: Shuffle, repeat: Repeat) -> Result<()> {
         found(self.0.execute(
             "UPDATE playlists SET shuffle = ?2, repeat = ?3 WHERE id = ?1",
-            params![id, shuffle, repeat_text(repeat)],
+            params![id, shuffle as i64, repeat_text(repeat)],
         )?)
     }
 
