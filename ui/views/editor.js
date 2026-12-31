@@ -2,7 +2,8 @@
 import { once } from '../components/dialog.js';
 import { el, icon } from '../components/dom.js';
 import { control } from '../components/player.js';
-import { empty, loading } from '../components/states.js';
+import { faultPage } from '../components/faults.js';
+import { loading } from '../components/states.js';
 import { segmented } from '../components/tiles.js';
 import { fill, slider } from '../components/range.js';
 import { t } from '../i18n.js';
@@ -48,8 +49,8 @@ function build(context, host, info) {
         show(url);
         frame.dataset.shown = String(mine);
       } catch (code) {
-        context.actions.warn(t(`error.${code}`));
-        if (frame.hidden) wait.replaceChildren(icon('image'), el('p', {}, t(`error.${code}`)));
+        if (frame.hidden) wait.replaceWith(faultPage(String(code)));
+        else context.actions.fail(code);
       }
     }, DELAY_MS);
   };
@@ -261,9 +262,8 @@ export default {
   render: (context) => {
     context.header({ title: t('files.edit'), subtitle: '' });
     const host = el('div', { class: 'stack' }, loading());
-    context.actions.call('edit_open', { id: context.tool.id }).then((info) => {
+    context.actions.load(host, 'edit_open', { id: context.tool.id }, context.rerender).then((info) => {
       if (info) build(context, host, info);
-      else host.replaceChildren(empty('image', t('error.unreadable')));
     });
     return [host];
   },

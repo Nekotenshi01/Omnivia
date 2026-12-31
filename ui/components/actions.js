@@ -1,4 +1,5 @@
 // Les mêmes gestes partout : clic droit, barre de la visionneuse, fiche.
+import { faultText } from './faults.js';
 import { el, icon } from './dom.js';
 import { closeDialog, dialogButton, once, openDialog } from './dialog.js';
 import { deleteDialog, moveDialog, shareDialog } from './files.js';
@@ -111,7 +112,7 @@ export async function playlistDialog(context, files, done = () => {}) {
     try {
       id = await context.invoke('create_playlist', { name: name.value });
     } catch (code) {
-      problem.replaceChildren(el('p', { class: 'meta' }, t(`error.${code}`)));
+      problem.replaceChildren(el('p', { class: 'meta' }, faultText(code)));
       return;
     }
     await add(id, name.value.trim());

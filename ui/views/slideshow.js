@@ -1,5 +1,6 @@
 // Diaporama d’un album : préparation, puis défilement.
 import { command } from '../components/capsule.js';
+import { faultPage } from '../components/faults.js';
 import { el, icon } from '../components/dom.js';
 import { segmented } from '../components/tiles.js';
 import { isFullscreen, keepFullscreen, setFullscreen } from '../components/player.js';
@@ -20,13 +21,13 @@ const shuffle = (list) => {
 const row = (label, control) => el('div', { class: 'setting-row' }, el('b', {}, label), control);
 
 function setup(context) {
-  const count = el('p', { class: 'meta', id: 'slide-count', role: 'status' });
+  const count = el('div', { class: 'meta', id: 'slide-count', role: 'status' });
   const start = el('button', { type: 'button', class: 'btn primary', id: 'start', disabled: true }, icon('play'), t('slideshow.start'));
   let request = 0;
   const refresh = async () => {
     const mine = ++request;
     start.disabled = true;
-    const slides = await context.actions.call('get_slides', { folder: context.slideshow.folder, recursive: choice.recursive, order: choice.order === 'date' ? 'date' : 'name' });
+    const slides = await context.actions.load(count, 'get_slides', { folder: context.slideshow.folder, recursive: choice.recursive, order: choice.order === 'date' ? 'date' : 'name' }, refresh);
     if (mine !== request || !slides) return;
     count.textContent = t('slideshow.count', { count: slides.length });
     start.disabled = !slides.length;
@@ -53,7 +54,7 @@ function running(context) {
   let timer = null;
   let done = false;
   const image = el('img', { alt: '' });
-  const broken = el('div', { class: 'empty', id: 'unreadable', hidden: true }, icon('image'), el('p', {}, t('viewer.imageUnreadable')));
+  const broken = Object.assign(faultPage('image_unreadable', { id: 'unreadable' }), { hidden: true });
   const stage = el('div', { class: 'stage', id: 'stage' }, image, broken);
   const frame = el('div', { class: 'frame', id: 'slideshow' }, el('div', { class: 'frame-body' }, stage));
   const quit = () => context.closeSlideshow(list[at]);

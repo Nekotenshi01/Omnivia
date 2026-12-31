@@ -208,15 +208,15 @@ pub async fn open_default_apps() -> Answer<()> {
     {
         tauri::async_runtime::spawn_blocking(omnivia_platform::open::default_apps)
             .await
-            .map_err(|_| "unsupported")?
+            .map_err(|_| "windows_refused")?
             .map_err(|error| {
                 log::write(&format!("applications par défaut : {error}"));
-                "unsupported"
+                "windows_refused"
             })
     }
     #[cfg(not(windows))]
     {
-        Err("unsupported")
+        Err("windows_refused")
     }
 }
 

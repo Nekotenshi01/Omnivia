@@ -93,8 +93,7 @@ function render(context) {
   context.header({ actions: [] });
 
   const call = context.actions.call;
-  // Une simple lecture n’efface pas le message affiché.
-  const read = (command, args) => context.invoke(command, args).catch(() => call(command, args));
+  const read = (command, args) => context.actions.load(body, command, args, () => redraw());
   const play = async (args) => {
     const next = await call('play_songs', { ids: null, start: null, shuffle: null, ...args });
     if (next) context.player.apply(next);

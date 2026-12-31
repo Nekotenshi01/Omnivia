@@ -8,9 +8,12 @@ use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTME
 use windows::Win32::System::Registry::{
     RegGetValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ,
 };
-use windows::Win32::UI::Shell::{SHOpenWithDialog, ShellExecuteW, OAIF_EXEC, OPENASINFO};
+use windows::Win32::UI::Shell::{
+    AssocQueryStringW, SHOpenWithDialog, ShellExecuteW, ASSOCF_NONE, ASSOCSTR_EXECUTABLE,
+    OAIF_EXEC, OPENASINFO,
+};
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-use windows_core::{w, PCWSTR};
+use windows_core::{w, HSTRING, PCWSTR, PWSTR};
 
 use crate::{wide, Result};
 
@@ -57,6 +60,27 @@ fn is_registered(root: HKEY) -> bool {
         )
     }
     .is_ok()
+}
+
+/// Programme que Windows lance pour cette extension (sans point), s’il y en a un.
+pub fn handler(extension: &str) -> Option<String> {
+    let mut name = [0_u16; 1024];
+    let mut size = name.len() as u32;
+    // SAFETY : `size` donne la taille de `name` ; les chaînes vivent pendant l’appel.
+    unsafe {
+        AssocQueryStringW(
+            ASSOCF_NONE,
+            ASSOCSTR_EXECUTABLE,
+            &HSTRING::from(format!(".{extension}")),
+            w!("open"),
+            Some(PWSTR(name.as_mut_ptr())),
+            &raw mut size,
+        )
+    }
+    .ok()
+    .ok()?;
+    let end = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+    Some(String::from_utf16_lossy(&name[..end]))
 }
 
 /// Ouvre « Applications par défaut » sur Omnivia, ou la page générale s’il n’est

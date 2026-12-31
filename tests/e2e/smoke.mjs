@@ -274,6 +274,12 @@ try {
   await until('return !!document.querySelector(`[data-name="Août 2025"] .thumb img`)?.naturalWidth', 'couverture affichée');
   await shot('albums-couvertures');
 
+  // Chaque code d’erreur a une page et ses textes, dans les deux langues.
+  const holes = await js(`const done = arguments[arguments.length - 1]; return Promise.all([import('./components/faults.js'), import('./i18n/fr.js'), import('./i18n/en.js')]).then(([{ FAULTS }, ...words]) => words.flatMap(({ default: w }) => [
+    ...Object.entries(FAULTS).flatMap(([code, [type]]) => ['fault.' + code, 'error.' + code, 'fault.type.' + type, 'fault.help.' + type].filter((key) => !w[key])),
+    ...Object.keys(w).filter((key) => key.startsWith('error.') && !(key.slice(6) in FAULTS))]))`);
+  check('chaque erreur a sa page', Array.isArray(holes) && !holes.length, holes);
+
   // Réglages
   await click('[data-view-id="settings"]');
   await click('[data-theme-set="light"]');
@@ -286,6 +292,9 @@ try {
   await add('extension', '.TMP');
   check('exclusion ajoutée', (await text('#exclusions')).includes('tmp'));
   await add('extension', 'tmp');
+  await click('#banner [data-more]');
+  await appears('.modal .fault[data-type=place]', 'détail de l’erreur');
+  await click('#fault-close');
   check('doublon refusé avec message', (await text('#banner')).includes('existe déjà'), await text('#banner'));
   await add('name', '*');
   check('saisie invalide refusée', (await text('#banner')).includes('non valide'), await text('#banner'));
@@ -295,6 +304,7 @@ try {
   await add('extension', 'gif');
   await click('[data-view-id="home"]');
   await until('return document.querySelector("[data-count=images]")?.textContent === "3"', 'compteur après exclusion');
+  await until('return document.querySelectorAll(".mosaic[data-mosaic=image] img.is-ready").length > 0', 'mosaïque de l’accueil');
   check('fichier exclu non compté', (await total('images')) === '3', await total('images'));
   await click('[data-view-id="settings"]');
   await click('#roots li:first-child .switch');
@@ -460,8 +470,9 @@ try {
   await appears('[data-name="film.mp4"]', 'diaporama quitté');
 
   // Vidéo illisible dans la WebView de l’essai : le repli est proposé.
+  await appears('[data-name="film.mp4"] .thumb.is-made', 'vignette de secours d’une vidéo illisible');
   await click('[data-name="film.mp4"]');
-  await appears('#open-external', 'repli vidéo');
+  await appears('.fault[data-fault=video_unreadable] #open-external', 'repli vidéo');
   check('commandes vidéo présentes', (await count('#play, #stop, #back-10, #forward-10')) === 4);
   const tip = (id) => js('return document.getElementById(arguments[0])?.dataset.tip', id);
   for (const [id, labels] of [['order', ['Aléatoire', 'Aléatoire, les moins vues d’abord', 'Favoris uniquement', 'Lecture dans l’ordre']], ['loop', ['Répéter toute la liste', 'Répéter la vidéo', 'Répétition désactivée']]]) {
@@ -848,6 +859,19 @@ try {
   check('la lecture continue fenêtre fermée', live.report?.window_closed === true && live.report.state === 'playing', JSON.stringify(live));
   const idle = await background('sans', { OMNIVIA_SELFTEST_IDLE: '1' });
   check('sans musique, fermer quitte', idle.code === 0 && idle.report === null, JSON.stringify(idle));
+  await open();
+  await click('[data-view-id="settings"]');
+  check('ouverture à la connexion refusée hors de Windows', (await js('return document.querySelector("#startup").disabled')) === true);
+  check('formats annoncés', (await count('#formats .formats li')) === 42, await count('#formats .formats li'));
+  await click('#license');
+  await until('return document.querySelector(".license")?.textContent.includes("Omnivia")', 'contrat de licence');
+  await click('#license-close');
+  await click('#keep-running');
+  await click('#start-minimized');
+  await close();
+  await sleep(500);
+  const kept2 = await background('garde', { OMNIVIA_SELFTEST_IDLE: '1' });
+  check('en arrière-plan, fermer la fenêtre ne quitte pas', kept2.report?.window_closed === true, JSON.stringify(kept2));
 
   // Base endommagée : message clair, fichier conservé.
   rmSync(join(root, 'data'), { recursive: true });
@@ -855,8 +879,8 @@ try {
   writeFileSync(join(root, 'data', 'omnivia.sqlite'), 'x'.repeat(4096));
   await sleep(500);
   ({ sessionId: session } = await call('POST', '/session', { capabilities: { alwaysMatch: { 'tauri:options': { application: app } } } }));
-  await until('return !!document.querySelector("#banner .alert")', 'bandeau d’erreur');
-  check('base endommagée signalée', (await text('#banner')).includes('endommagée'), await text('#banner'));
+  await appears('#view .fault[data-fault=corrupted]', 'page d’erreur');
+  check('base endommagée signalée', (await text('#view')).includes('endommagée') && (await text('#view')).includes('Que faire'), await text('#view'));
   check('base endommagée conservée', existsSync(join(root, 'data', 'omnivia.sqlite')));
   await shot('erreur-base');
   // Repartir d’une base neuve : l’ancienne est gardée, l’application se ferme.

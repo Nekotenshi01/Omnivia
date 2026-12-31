@@ -1,6 +1,7 @@
 // Paramètres. La structure est construite une seule fois pour que le design
 // system y attache ses comportements ; seules les valeurs et les listes changent.
 import { el, icon } from '../components/dom.js';
+import { closeDialog, dialogButton, openDialog } from '../components/dialog.js';
 import { named, t } from '../i18n.js';
 import { rootStatus, rootText } from './locations.js';
 
@@ -15,10 +16,47 @@ const segmented = (labelKey, attribute, options) => el('div', { class: 'setting-
 
 const switchButton = (props) => el('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': 'false', ...props });
 
+const choice = (label, help, control) => el('div', { class: 'setting-row' },
+  el('span', { class: 'grow' }, el('b', { i18n: label }), el('small', { class: 'meta', i18n: help })), control);
+
+async function showLicense(actions) {
+  const text = await actions.call('get_license', { language: document.documentElement.lang });
+  if (!text) return;
+  openDialog(t('settings.license'),
+    el('div', { class: 'license', tabIndex: 0, role: 'document', 'aria-label': t('settings.license') }, text),
+    el('div', { class: 'modal-actions' }, dialogButton(t('action.close'), closeDialog, 'primary', 'license-close')));
+  document.querySelector('.license').focus();
+}
+
+const set = (id, label, on) => {
+  const node = document.getElementById(id);
+  node.setAttribute('aria-label', t(label));
+  node.setAttribute('aria-checked', String(on));
+  node.classList.toggle('is-active', on);
+  return node;
+};
+
+/** Ce que Windows sait d’Omnivia : ouverture à la connexion et formats ouverts par défaut. */
+export async function showIntegration(actions) {
+  const now = await actions.read('get_integration');
+  if (!now) return;
+  set('startup', 'settings.startupOn', ['on', 'blocked'].includes(now.startup)).disabled = now.startup === 'unsupported';
+  document.getElementById('startup-blocked').hidden = now.startup !== 'blocked';
+  document.getElementById('formats').replaceChildren(...now.families.map(({ media, formats }) => {
+    const ours = formats.filter((format) => format.ours).length;
+    return el('div', { class: 'format-row', 'data-family': media },
+      el('span', {}, el('b', {}, t(`formats.${media}`)), el('small', { class: 'meta' }, t('formats.count', { count: ours, total: formats.length }))),
+      el('ul', { class: 'formats' }, ...formats.map(({ extension, ours: on }) => el('li', { class: on ? 'is-ours' : '', 'aria-label': t(on ? 'formats.ours' : 'formats.other', { name: extension.toUpperCase() }) }, on && icon('ok'), extension.toUpperCase()))));
+  }));
+}
+
 export function buildSettings(host, actions) {
   const motion = switchButton({ id: 'motion' });
   const dateFromName = switchButton({ id: 'date-from-name' });
   const analysisNotice = switchButton({ id: 'analysis-notice' });
+  const startup = switchButton({ id: 'startup' });
+  const startMinimized = switchButton({ id: 'start-minimized' });
+  const keepRunning = switchButton({ id: 'keep-running' });
   const roots = el('ul', { class: 'list', id: 'roots' });
   const exclusions = el('ul', { class: 'list', id: 'exclusions' });
 
@@ -53,8 +91,15 @@ export function buildSettings(host, actions) {
       el('div', { class: 'setting-row' }, el('b', { i18n: 'settings.dateFromName' }), dateFromName),
       segmented('settings.datePriority', 'data-priority-set', [['embedded', 'settings.priorityEmbedded'], ['filename', 'settings.priorityFilename']])),
     el('section', { class: 'card' },
+      el('h2', { i18n: 'settings.startup' }),
+      choice('settings.startupOn', 'settings.startupHelp', startup),
+      el('p', { class: 'meta', id: 'startup-blocked', hidden: true, i18n: 'settings.startupBlocked' }),
+      choice('settings.startMinimized', 'settings.startMinimizedHelp', startMinimized),
+      choice('settings.keepRunning', 'settings.keepRunningHelp', keepRunning)),
+    el('section', { class: 'card' },
       el('h2', { i18n: 'settings.defaultApp' }),
       el('p', { class: 'meta', i18n: 'settings.defaultAppHelp' }),
+      el('div', { id: 'formats' }),
       el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn', id: 'default-apps', i18n: 'settings.defaultAppOpen', onclick: () => actions.call('open_default_apps') }))),
     el('section', { class: 'card' },
       el('h2', { i18n: 'settings.locations' }),
@@ -68,9 +113,14 @@ export function buildSettings(host, actions) {
       el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn', i18n: 'settings.excludeFolder', onclick: () => actions.run('add_folder_exclusion') })),
       patternForm('name', 'settings.excludeName'),
       patternForm('extension', 'settings.excludeExtension')),
-    el('p', { class: 'meta', id: 'about' }),
+    el('section', { class: 'card' },
+      el('h2', { i18n: 'settings.aboutTitle' }),
+      el('p', { class: 'meta', id: 'about' }),
+      el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn', id: 'license', i18n: 'settings.license', onclick: () => showLicense(actions) }))),
   );
-  return { motion, dateFromName, analysisNotice };
+  // Windows a pu changer d’avis pendant que l’on était dans ses réglages.
+  addEventListener('focus', () => { if (!host.hidden) showIntegration(actions); });
+  return { motion, dateFromName, analysisNotice, startup, startMinimized, keepRunning };
 }
 
 export function fillSettings(state, actions) {
@@ -91,6 +141,9 @@ export function fillSettings(state, actions) {
     swatch.setAttribute('aria-label', name);
     swatch.dataset.tip = name;
   });
+  set('start-minimized', 'settings.startMinimized', state.settings.startMinimized);
+  set('keep-running', 'settings.keepRunning', state.settings.keepRunning);
+  showIntegration(actions);
   document.getElementById('about').textContent = t('settings.about', { version: state.version });
 
   document.getElementById('roots').replaceChildren(...state.roots.map((root) => {

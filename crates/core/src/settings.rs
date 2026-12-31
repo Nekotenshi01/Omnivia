@@ -84,6 +84,10 @@ pub struct Settings {
     pub date_priority: DatePriority,
     /// Prévenir, avec un son, quand l’analyse est finie.
     pub analysis_notice: bool,
+    /// Lancé par Windows à la connexion, Omnivia n’ouvre pas sa fenêtre.
+    pub start_minimized: bool,
+    /// Fermer la fenêtre ne quitte pas, même sans musique.
+    pub keep_running: bool,
 }
 
 impl Default for Settings {
@@ -96,6 +100,8 @@ impl Default for Settings {
             date_from_name: true,
             date_priority: DatePriority::default(),
             analysis_notice: true,
+            start_minimized: false,
+            keep_running: false,
         }
     }
 }
@@ -150,6 +156,8 @@ mod tests {
             date_from_name: false,
             date_priority: DatePriority::Filename,
             analysis_notice: true,
+            start_minimized: false,
+            keep_running: false,
         };
         assert_eq!(settings, expected);
     }

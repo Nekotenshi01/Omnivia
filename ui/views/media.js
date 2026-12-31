@@ -1,11 +1,12 @@
 // Fiche d’un média. « Dans Omnivia » (base) et « dans le fichier » restent distincts.
+import { faultText } from '../components/faults.js';
 import { el, icon } from '../components/dom.js';
 import { artworkItems } from '../components/actions.js';
 import { factList } from '../components/facts.js';
 import { clock } from '../components/player.js';
 import { favoriteButton } from '../components/favorite.js';
 import { mediaDate, size } from '../components/format.js';
-import { banner, empty, loading } from '../components/states.js';
+import { banner, loading } from '../components/states.js';
 import { ICONS, picture } from '../components/tiles.js';
 import { named, t } from '../i18n.js';
 import { confirmEverywhere, confirmLocation } from './trash.js';
@@ -19,9 +20,8 @@ let host = null;
 
 async function load(context) {
   const target = host;
-  const info = await context.actions.call('get_media', { id: context.detail.id });
-  if (target !== host) return;
-  if (!info) { target.replaceChildren(empty('file', t('error.not_found'))); return; }
+  const info = await context.actions.load(target, 'get_media', { id: context.detail.id }, () => load(context));
+  if (target !== host || !info) return;
   // La date et l’emplacement complètent le nom ; le titre de page reste court.
   context.header({ subtitle: info.detail.name });
   // La visionneuse d’où l’on vient suit un renommage ou une écriture.
@@ -187,7 +187,7 @@ function content(context, { detail, favorite, file, file_error: fileError, at_ro
     card(t('media.information'),
       el('p', { class: 'meta' }, t('media.informationHelp')),
       !detail.analyzed && banner('warning', t('error.not_analyzed')),
-      fileError && banner('warning', t(`error.${fileError}`)),
+      fileError && banner('warning', faultText(fileError)),
       ...rows,
       el('div', { class: 'actions' },
         el('button', { type: 'button', class: 'btn primary', id: 'save', disabled: !detail.analyzed, onclick: save }, t('media.save')),

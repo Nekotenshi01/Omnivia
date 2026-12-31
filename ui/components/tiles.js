@@ -1,5 +1,6 @@
 // Vignettes : image servie par l’application, icône et nom si elle n’existe pas.
 import { el, icon } from './dom.js';
+import { framed, makeFrame } from './frames.js';
 import { t } from '../i18n.js';
 
 export const ICONS = { image: 'image', video: 'film', audio: 'music' };
@@ -9,7 +10,16 @@ export function picture(context, id, version, iconName, size = 512, name = null)
   if (id !== null) {
     const image = el('img', { alt: '', decoding: 'async', loading: 'lazy', src: context.thumb(id, size, version) });
     image.addEventListener('load', () => frame.replaceChildren(image), { once: true });
-    image.addEventListener('error', () => image.remove(), { once: true });
+    image.addEventListener('error', async () => {
+      image.remove();
+      if (iconName !== 'film') return;
+      // En attendant, ou si rien n’est lisible, la vignette garde un fond et son icône.
+      frame.classList.add('is-made');
+      if (await makeFrame(context, id, version) && frame.isConnected) {
+        const made = el('img', { alt: '', decoding: 'async', src: context.thumb(id, size, framed(version)) });
+        made.addEventListener('load', () => { frame.classList.remove('is-made'); frame.replaceChildren(made); }, { once: true });
+      }
+    }, { once: true });
     frame.append(image);
   }
   return frame;

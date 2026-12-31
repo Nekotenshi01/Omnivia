@@ -65,8 +65,8 @@ SetupIconFile=..\..\app\icons\icon.ico
 ShowLanguageDialog=no
 
 [Languages]
-Name: "en"; MessagesFile: "compiler:Default.isl"
-Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+Name: "en"; MessagesFile: "compiler:Default.isl"; LicenseFile: "{#Stage}\licences\CLUF.en.txt"
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl"; LicenseFile: "{#Stage}\licences\CLUF.fr.txt"
 
 [Messages]
 fr.WelcomeLabel1=Installer Omnivia
@@ -85,22 +85,32 @@ fr.DiskSpaceGBLabel=Espace nécessaire : [gb] Go.
 en.DiskSpaceGBLabel=Space needed: [gb] GB.
 fr.DiskSpaceMBLabel=Espace nécessaire : [mb] Mo.
 en.DiskSpaceMBLabel=Space needed: [mb] MB.
-fr.WizardSelectTasks=Raccourcis
-en.WizardSelectTasks=Shortcuts
-fr.SelectTasksDesc=Comment voulez-vous ouvrir Omnivia ?
-en.SelectTasksDesc=How do you want to open Omnivia?
-fr.SelectTasksLabel2=Cochez les raccourcis à créer, puis cliquez sur Installer.
-en.SelectTasksLabel2=Tick the shortcuts to create, then click Install.
+fr.WizardLicense=Contrat de licence
+en.WizardLicense=Licence agreement
+fr.LicenseLabel=Lisez ce contrat avant de continuer.
+en.LicenseLabel=Read this agreement before continuing.
+fr.LicenseLabel3=Ce que vous pouvez faire d'Omnivia, et ce que l'éditeur garantit ou non.
+en.LicenseLabel3=What you may do with Omnivia, and what the publisher does and does not guarantee.
+fr.LicenseAccepted=Je comprends et j'&accepte
+en.LicenseAccepted=I &accept the agreement
+fr.LicenseNotAccepted=Je &refuse
+en.LicenseNotAccepted=I &do not accept
+fr.WizardSelectTasks=Raccourcis et formats
+en.WizardSelectTasks=Shortcuts and formats
+fr.SelectTasksDesc=Comment voulez-vous ouvrir Omnivia, et avec quels fichiers ?
+en.SelectTasksDesc=How do you want to open Omnivia, and with which files?
+fr.SelectTasksLabel2=Omnivia ne sera proposé par Windows que pour les formats cochés.
+en.SelectTasksLabel2=Windows will only suggest Omnivia for the ticked formats.
 fr.FinishedHeadingLabel=Omnivia est installé
 en.FinishedHeadingLabel=Omnivia is installed
 fr.FinishedLabel=Pour le retirer un jour : Paramètres de Windows, Applications, Applications installées.
 en.FinishedLabel=To remove it one day: Windows Settings, Apps, Installed apps.
 fr.FinishedLabelNoIcons=Pour le retirer un jour : Paramètres de Windows, Applications, Applications installées.
 en.FinishedLabelNoIcons=To remove it one day: Windows Settings, Apps, Installed apps.
-fr.SetupAppRunningError=Omnivia est ouvert.%n%nQuittez-le par son icône près de l'horloge (clic droit, « Quitter Omnivia »), puis cliquez sur OK. Fermer la fenêtre ne suffit pas si la musique continue.
-en.SetupAppRunningError=Omnivia is open.%n%nQuit it from its icon near the clock (right-click, "Quit Omnivia"), then click OK. Closing the window is not enough while music plays.
-fr.UninstallAppRunningError=Omnivia est ouvert.%n%nQuittez-le par son icône près de l'horloge (clic droit, « Quitter Omnivia »), puis cliquez sur OK. Fermer la fenêtre ne suffit pas si la musique continue.
-en.UninstallAppRunningError=Omnivia is open.%n%nQuit it from its icon near the clock (right-click, "Quit Omnivia"), then click OK. Closing the window is not enough while music plays.
+fr.SetupAppRunningError=Omnivia est ouvert.%n%nQuittez-le par son icône près de l'horloge (clic droit, « Quitter Omnivia »), puis cliquez sur OK. Fermer la fenêtre ne suffit pas si la musique continue ou si Omnivia reste en arrière-plan.
+en.SetupAppRunningError=Omnivia is open.%n%nQuit it from its icon near the clock (right-click, "Quit Omnivia"), then click OK. Closing the window is not enough while music plays or if Omnivia stays in the background.
+fr.UninstallAppRunningError=Omnivia est ouvert.%n%nQuittez-le par son icône près de l'horloge (clic droit, « Quitter Omnivia »), puis cliquez sur OK. Fermer la fenêtre ne suffit pas si la musique continue ou si Omnivia reste en arrière-plan.
+en.UninstallAppRunningError=Omnivia is open.%n%nQuit it from its icon near the clock (right-click, "Quit Omnivia"), then click OK. Closing the window is not enough while music plays or if Omnivia stays in the background.
 fr.ConfirmUninstall=Désinstaller %1 ?%n%nVos photos, vidéos et musiques ne sont pas touchées.
 en.ConfirmUninstall=Uninstall %1?%n%nYour photos, videos and music are not touched.
 
@@ -109,6 +119,18 @@ fr.StartMenu=Ajouter Omnivia au menu Démarrer
 en.StartMenu=Add Omnivia to the Start menu
 fr.Desktop=Ajouter un raccourci sur le Bureau
 en.Desktop=Add a shortcut to the desktop
+fr.Shortcuts=Raccourcis
+en.Shortcuts=Shortcuts
+fr.Formats=Formats qu'Omnivia peut ouvrir
+en.Formats=Formats Omnivia can open
+fr.TaskImage=Photos
+en.TaskImage=Photos
+fr.TaskVideo=Vidéos
+en.TaskVideo=Videos
+fr.TaskAudio=Musiques
+en.TaskAudio=Music
+fr.SetDefault=Choisir Omnivia par défaut (ouvre les paramètres de Windows)
+en.SetDefault=Make Omnivia the default (opens Windows settings)
 fr.Launch=Ouvrir Omnivia
 en.Launch=Open Omnivia
 fr.Comment=Photos, vidéos et musiques
@@ -131,8 +153,27 @@ fr.DataKept=Les données n'ont pas pu être mises à la Corbeille. Elles sont to
 en.DataKept=The data could not be moved to the Recycle Bin. It is still here:%n%1
 
 [Tasks]
-Name: "startmenu"; Description: "{cm:StartMenu}"
-Name: "desktop"; Description: "{cm:Desktop}"; Flags: unchecked
+Name: "startmenu"; Description: "{cm:StartMenu}"; GroupDescription: "{cm:Shortcuts}"
+Name: "desktop"; Description: "{cm:Desktop}"; GroupDescription: "{cm:Shortcuts}"; Flags: unchecked
+; Une case par famille, puis une par format ; le « f » évite un nom qui commence par un chiffre.
+#define Family
+#define Extension
+#define Rest
+#define Next() Extension = Copy(Rest, 1, Pos(" ", Rest) - 1), Rest = Copy(Rest, Pos(" ", Rest) + 1)
+#sub ExtensionTask
+  #expr Next()
+Name: "{#Family}\f{#Extension}"; Description: "{#Uppercase(Extension)}"; GroupDescription: "{cm:Formats}"
+#endsub
+#sub FamilyTasks
+Name: "{#Family}"; Description: "{cm:Task{#Family}}"; GroupDescription: "{cm:Formats}"
+  #for {0; Len(Rest) > 0; 0} ExtensionTask
+#endsub
+#expr Family = "Image", Rest = Images + " "
+#expr FamilyTasks
+#expr Family = "Video", Rest = Videos + " "
+#expr FamilyTasks
+#expr Family = "Audio", Rest = Audios + " "
+#expr FamilyTasks
 
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
@@ -152,16 +193,17 @@ Root: HKA; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "Application
 Root: HKA; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "{cm:Comment}"
 Root: HKA; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\omnivia.exe,0"
 Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "{#Name}"; ValueData: "{#Capabilities}"; Flags: uninsdeletevalue
-#define Family
-#define Extension
-#define Rest
 #sub AssociateExtension
-  #expr Extension = "." + Copy(Rest, 1, Pos(" ", Rest) - 1)
-  #expr Rest = Copy(Rest, Pos(" ", Rest) + 1)
-Root: HKA; Subkey: "Software\Classes\{#Extension}"; Flags: uninsdeletekeyifempty
-Root: HKA; Subkey: "Software\Classes\{#Extension}\OpenWithProgids"; ValueType: string; ValueName: "{#Prefix}.{#Family}"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKA; Subkey: "{#AppKey}\SupportedTypes"; ValueType: string; ValueName: "{#Extension}"; ValueData: ""
-Root: HKA; Subkey: "{#Capabilities}\FileAssociations"; ValueType: string; ValueName: "{#Extension}"; ValueData: "{#Prefix}.{#Family}"
+  #expr Next()
+  #define Task Family + "\f" + Extension
+Root: HKA; Subkey: "Software\Classes\.{#Extension}"; Flags: uninsdeletekeyifempty; Tasks: {#Task}
+Root: HKA; Subkey: "Software\Classes\.{#Extension}\OpenWithProgids"; ValueType: string; ValueName: "{#Prefix}.{#Family}"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: {#Task}
+Root: HKA; Subkey: "{#AppKey}\SupportedTypes"; ValueType: string; ValueName: ".{#Extension}"; ValueData: ""; Tasks: {#Task}
+Root: HKA; Subkey: "{#Capabilities}\FileAssociations"; ValueType: string; ValueName: ".{#Extension}"; ValueData: "{#Prefix}.{#Family}"; Tasks: {#Task}
+; Décoché lors d’une réinstallation : ce que la précédente avait inscrit est retiré.
+Root: HKA; Subkey: "Software\Classes\.{#Extension}\OpenWithProgids"; ValueType: none; ValueName: "{#Prefix}.{#Family}"; Flags: dontcreatekey deletevalue; Tasks: not {#Task}
+Root: HKA; Subkey: "{#AppKey}\SupportedTypes"; ValueType: none; ValueName: ".{#Extension}"; Flags: dontcreatekey deletevalue; Tasks: not {#Task}
+Root: HKA; Subkey: "{#Capabilities}\FileAssociations"; ValueType: none; ValueName: ".{#Extension}"; Flags: dontcreatekey deletevalue; Tasks: not {#Task}
 #endsub
 #sub AssociateFamily
 Root: HKA; Subkey: "Software\Classes\{#Prefix}.{#Family}"; ValueType: string; ValueData: "{cm:Type{#Family}}"; Flags: uninsdeletekey
@@ -185,12 +227,16 @@ Type: files; Name: "{userprograms}\{#Name}.lnk"; Tasks: not startmenu; Check: Ha
 Type: files; Name: "{userdesktop}\{#Name}.lnk"; Tasks: not desktop; Check: HadTask('desktop')
 
 [Run]
+; Windows réserve ce choix à l’utilisateur : l’installateur ouvre la bonne page, rien de plus.
+Filename: "ms-settings:defaultapps?registeredAppUser={#StringChange(Name, " ", "%20")}"; Description: "{cm:SetDefault}"; Flags: shellexec nowait postinstall skipifsilent unchecked; Check: AnyFormat
 Filename: "{app}\omnivia.exe"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 const
   WebViewKey = 'Microsoft\EdgeUpdate\Clients\{#WebViewClient}';
   RecycleBin = 10;
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  ApprovedKey = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run';
 
 function DataDir: String;
 begin
@@ -203,6 +249,11 @@ var
 begin
   Result := RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#Id}{#TestSuffix}_is1',
     'Inno Setup: Selected Tasks', Tasks) and (Pos(',' + Task + ',', ',' + Tasks + ',') > 0);
+end;
+
+function AnyFormat: Boolean;
+begin
+  Result := WizardIsTaskSelected('Image') or WizardIsTaskSelected('Video') or WizardIsTaskSelected('Audio');
 end;
 
 function HasVersion(Root: Integer; const Key: String): Boolean;
@@ -299,6 +350,7 @@ begin
   Ink(WizardForm.SelectDirLabel, '{#ColorTextPrimary}');
   Ink(WizardForm.SelectDirBrowseLabel, '{#ColorTextSecondary}');
   Ink(WizardForm.DiskSpaceLabel, '{#ColorTextSecondary}');
+  Ink(WizardForm.LicenseLabel1, '{#ColorTextPrimary}');
   Ink(WizardForm.SelectTasksLabel, '{#ColorTextPrimary}');
   Ink(WizardForm.StatusLabel, '{#ColorTextPrimary}');
   Ink(WizardForm.FilenameLabel, '{#ColorTextSecondary}');
@@ -327,9 +379,24 @@ begin
     MsgBox(FmtMessage(CustomMessage('DataKept'), [DataDir]), mbError, MB_OK);
 end;
 
+{ L’ouverture à la connexion se choisit dans Omnivia : elle part avec lui,
+  jamais avec une autre installation. }
+procedure RemoveStartup;
+var
+  Line: String;
+begin
+  if RegQueryStringValue(HKCU, RunKey, 'Omnivia', Line)
+    and (Pos(Lowercase(ExpandConstant('{app}\omnivia.exe')), Lowercase(Line)) > 0) then begin
+    RegDeleteValue(HKCU, RunKey, 'Omnivia');
+    RegDeleteValue(HKCU, ApprovedKey, 'Omnivia');
+  end;
+end;
+
 { Données gardées par défaut et toujours en mode silencieux (DST-13, WIN-11). }
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
+  if CurUninstallStep = usUninstall then
+    RemoveStartup;
   if (CurUninstallStep = usPostUninstall) and (not UninstallSilent) and DirExists(DataDir) then
     if MsgBox(FmtMessage(CustomMessage('RemoveData'), [DataDir]), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       RecycleData;

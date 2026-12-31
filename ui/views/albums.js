@@ -1,4 +1,5 @@
 // Albums = dossiers physiques, tels quels.
+import { faultText } from '../components/faults.js';
 import { el, icon } from '../components/dom.js';
 import { fileMenu } from '../components/actions.js';
 import { closeDialog, dialogButton, openDialog } from '../components/dialog.js';
@@ -30,7 +31,7 @@ async function add(context) {
         closeDialog();
         const result = await context.actions.call('import_files', { folder: target });
         if (!result) return;
-        const failures = result.failed.map((f) => named(f.name, t(`error.${f.code}`)));
+        const failures = result.failed.map((f) => named(f.name, faultText(f.code)));
         const done = t('files.moved', { count: result.done });
         if (failures.length) context.actions.warn([done, ...failures].join(' '));
         else context.actions.notify(done);
@@ -54,14 +55,10 @@ const open = (context, id) => context.openAlbum(id);
 async function load(context) {
   latest = context;
   const target = host;
-  let album;
-  try {
-    album = await context.invoke('get_album', { folder, pages });
-  } catch (code) {
-    return;
-  }
+  const album = await context.actions.load(target, 'get_album', { folder, pages }, () => load(context));
   // La vue a changé pendant la réponse.
   if (target !== host) return;
+  if (!album) { shown = ''; return; }
   // Le dossier ouvert n’existe plus ou ne contient plus de média.
   if (folder !== null && !album.trail.length) {
     if (!context.isCurrent()) return;

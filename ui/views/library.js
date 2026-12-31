@@ -18,9 +18,9 @@ const library = (id, iconName, media) => {
   async function load(context) {
     latest = context;
     const target = host;
-    // Une relecture n’efface pas le message affiché.
-    const page = await context.invoke('get_library', { media, pages }).catch(() => context.actions.call('get_library', { media, pages }));
-    if (!page || target !== host) return;
+    const page = await context.actions.load(target, 'get_library', { media, pages }, () => load(context));
+    if (target !== host) return;
+    if (!page) { shown = ''; return; }
     const signature = JSON.stringify(page);
     if (signature === shown) return;
     shown = signature;

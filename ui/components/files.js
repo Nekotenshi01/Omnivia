@@ -1,4 +1,5 @@
 // Déplacer, supprimer et partager : les mêmes boîtes pour un fichier ou plusieurs.
+import { faultText } from './faults.js';
 import { el, icon } from './dom.js';
 import { size } from './format.js';
 import { banner } from './states.js';
@@ -7,7 +8,7 @@ import { named, t } from '../i18n.js';
 
 /** Compte rendu d’une action sur plusieurs fichiers. */
 function report(context, result, doneKey) {
-  const failures = result.failed.map((f) => named(f.name, t(`error.${f.code}`)));
+  const failures = result.failed.map((f) => named(f.name, faultText(f.code)));
   if (failures.length) context.actions.warn([result.done ? t(doneKey, { count: result.done }) : '', ...failures].filter(Boolean).join(' '));
   else context.actions.notify(t(doneKey, { count: result.done }));
 }
@@ -41,7 +42,7 @@ export async function moveDialog(context, ids, name, done) {
     try {
       result = await context.invoke('move_files', { ids, folder: target.id, name: renaming ? newName.value.trim() : null });
     } catch (code) {
-      conflict.replaceChildren(banner('warning', t(`error.${code}`)));
+      conflict.replaceChildren(banner('warning', faultText(code)));
       return;
     }
     // Un seul fichier : un conflit de nom se règle ici.
@@ -105,7 +106,7 @@ export async function shareDialog(context, ids) {
       try {
         await context.invoke('share_files', { ids, target });
       } catch (code) {
-        status.replaceChildren(banner('warning', t(`error.${code}`)));
+        status.replaceChildren(banner('warning', faultText(code)));
         return;
       }
       status.replaceChildren(banner('success', t(`share.handed.${target}`)));

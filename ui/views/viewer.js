@@ -3,6 +3,7 @@ import { command } from '../components/capsule.js';
 import { el, icon } from '../components/dom.js';
 import { fileActions, mediaMenu } from '../components/actions.js';
 import { factList } from '../components/facts.js';
+import { faultPage } from '../components/faults.js';
 import { favoriteButton } from '../components/favorite.js';
 import { showVolume, fill, slider, volumeControl } from '../components/range.js';
 import { follow, spectrum } from '../components/spectrum.js';
@@ -52,7 +53,7 @@ function imageStage(context, item) {
     stage.addEventListener('pointermove', move);
     stage.addEventListener('pointerup', () => stage.removeEventListener('pointermove', move), { once: true });
   });
-  image.addEventListener('error', () => stage.replaceChildren(el('div', { class: 'empty', id: 'unreadable' }, icon('image'), el('p', {}, t('viewer.imageUnreadable')))), { once: true });
+  image.addEventListener('error', () => stage.replaceChildren(faultPage('image_unreadable', { id: 'unreadable' })), { once: true });
   return {
     stage,
     tools: [
@@ -132,10 +133,10 @@ function videoStage(context, item, { onChange, onEnd }) {
   video.addEventListener('error', () => {
     failed = true;
     onChange();
-    stage.replaceChildren(el('div', { class: 'empty', id: 'unreadable' },
-      icon('film'),
-      el('p', {}, t('viewer.videoUnreadable')),
-      el('button', { type: 'button', class: 'btn primary', id: 'open-external', onclick: () => context.actions.call('open_external', { id: item.id }) }, t('viewer.openExternal'))));
+    stage.replaceChildren(faultPage('video_unreadable', {
+      id: 'unreadable',
+      actions: [el('button', { type: 'button', class: 'btn primary', id: 'open-external', onclick: () => context.actions.call('open_external', { id: item.id }) }, t('viewer.openExternal'))],
+    }));
   }, { once: true });
   narrowProgress.addEventListener('input', reach);
   const skip = (id, seconds) => el('button', { type: 'button', class: 'btn ghost', id, 'aria-label': t(seconds > 0 ? 'viewer.forward' : 'viewer.backward', { seconds: Math.abs(seconds) }), onclick: () => jump(seconds) }, `${seconds > 0 ? '+' : '−'}${Math.abs(seconds)} s`);

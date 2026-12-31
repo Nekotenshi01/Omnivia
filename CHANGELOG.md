@@ -1,5 +1,24 @@
 # Historique des versions
 
+## 2.1.0 (à paraître)
+
+### Nouveau
+- **Installateur, formats** : cochez les photos, vidéos et musiques qu’Omnivia peut ouvrir, par famille
+  ou format par format. Une réinstallation garde vos choix.
+- **Installateur, application par défaut** : une case à la fin ouvre la page de Windows où le confirmer.
+- **Contrat de licence (CLUF)** : présenté à l’installation, à relire dans Paramètres, À propos.
+- **Ouvrir à la connexion** : Omnivia peut se lancer avec votre session, en réduit si vous le voulez.
+- **Garder en arrière-plan** : fermer la fenêtre peut laisser Omnivia près de l’horloge.
+- **Application par défaut** dans Paramètres : les formats qu’Omnivia ouvre déjà, et un bouton pour en
+  choisir d’autres.
+- **Pages d’erreur** : chaque erreur a sa page ou sa fiche, avec son type, ce qui s’est passé et que faire.
+- **Accueil** : les cartes Images, Vidéos et Musique montrent un mélange de votre galerie et de vos
+  pochettes.
+- **Vidéos sans image** : quand Windows n’en fournit pas, Omnivia en crée une à partir de la vidéo.
+
+L’ouverture à la connexion et l’arrière-plan sont éteints au départ. Windows réserve à l’utilisateur le
+choix de l’application par défaut : Omnivia ouvre la bonne page, sans rien imposer.
+
 ## 2.0.0 (31/12/2026)
 
 Toute l’interface a été refaite. Les fonctions, la bibliothèque, les favoris, les playlists et les

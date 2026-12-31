@@ -17,9 +17,12 @@ use tauri::http::{HeaderValue, Request, Response, StatusCode};
 use tauri::UriSchemeResponder;
 
 use crate::opened::Opened;
+use crate::organize::{work, Answer};
 
 /// Pochettes, grilles, fiche.
 const SIZES: [u32; 3] = [256, 512, 1024];
+/// Image reçue de la page, au plus.
+const MAX_FRAME: usize = 4 * 1024 * 1024;
 /// Un original plus gros n’est pas utilisé tel quel en vignette.
 const MAX_ORIGINAL: u64 = 5 * 1024 * 1024;
 
@@ -273,11 +276,42 @@ fn thumbnail(
     if let Some(bytes) = made {
         return answer("image/jpeg", bytes);
     }
+    // Vidéo que Windows ne sait pas illustrer : image tirée par la page.
+    if record.media == Media::Video {
+        let frame = fs::read(frame_file(data, record.hash.as_ref()?)).ok()?;
+        return answer("image/jpeg", omnivia_media::shrink(&frame, size).ok()?);
+    }
     // SVG et AVIF : la WebView sait les réduire elle-même.
     let mime = omnivia_media::serve::mime(&record.path)
         .filter(|mime| matches!(*mime, "image/svg+xml" | "image/avif"))?;
     let small = fs::metadata(&record.path).ok()?.len() <= MAX_ORIGINAL;
     answer(mime, small.then(|| fs::read(&record.path).ok())??)
+}
+
+fn frame_file(data: &Path, hash: &[u8]) -> PathBuf {
+    data.join("miniatures")
+        .join(format!("{}-auto.jpg", hex(hash)))
+}
+
+/// Garde l’image tirée par la page d’une vidéo sans miniature. Elle est décodée
+/// puis réécrite : seul un vrai JPEG entre dans le cache.
+#[tauri::command]
+pub async fn save_frame(app: tauri::AppHandle, id: i64, image: Vec<u8>) -> Answer<()> {
+    work(app, move |store, data| {
+        let record = store.file(id)?;
+        let hash = record
+            .hash
+            .filter(|_| record.media == Media::Video && image.len() <= MAX_FRAME)
+            .ok_or(omnivia_media::Error::Unsupported)?;
+        let image = omnivia_media::shrink(&image, SIZES[2])
+            .map_err(|_| omnivia_media::Error::Unsupported)?;
+        let file = frame_file(data, &hash);
+        if let Some(dir) = file.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        Ok(fs::write(file, image)?)
+    })
+    .await
 }
 
 fn media(
@@ -301,6 +335,9 @@ fn media(
     let builder = Response::builder()
         .header("Content-Type", mime)
         .header("Accept-Ranges", "bytes")
+        // Sans quoi la page ne peut pas tirer une image d’une vidéo. L’adresse
+        // n’existe que dans la fenêtre d’Omnivia.
+        .header("Access-Control-Allow-Origin", "*")
         .header(
             "Content-Security-Policy",
             "default-src 'none'; style-src 'unsafe-inline'",

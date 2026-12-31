@@ -86,6 +86,12 @@ Hors périmètre : journal d’opérations (signalé comme incomplet) ; décisio
 
 | SEC-02 | REQUIS | oui | Étape 14 : chemins reçus de Windows | Identifiant négatif en mémoire, seulement pour un chemin réellement reçu ; extension vérifiée | cargo test (opened.rs), smoke.mjs | VÉRIFIÉ : cargo test, smoke.mjs ; parcours Windows réel NON VÉRIFIÉ |
 | WIN-10 | REQUIS | oui | Étape 14 : associations de fichiers | Clés par utilisateur, retirées à la désinstallation, aucune valeur par défaut imposée | cargo test (extensions du .iss), essai manuel | NON VÉRIFIÉ : installation et désinstallation réelles |
+| WIN-07 | DÉFAUT | oui | Étape 15 : associations demandées par le propriétaire | Une case par famille et par format ; Omnivia se propose, Windows garde le choix par défaut | Installations d’essai, docs/RAPPORT-FINAL.md étape 15 | VÉRIFIÉ : formats cochés, décochés, réinstallés, mis à jour depuis la 2.0.0, désinstallés |
+| WIN-08 | OPTIONNEL | oui | Étape 15 : ouverture à la connexion demandée | crates/platform/src/startup.rs, éteinte au départ, retirée à la désinstallation | Programme réel sous Windows, installations d’essai | VÉRIFIÉ : clé écrite, retirée, celle d’un autre programme gardée ; vraie reconnexion NON VÉRIFIÉ |
+| FNC-08 | OPTIONNEL | oui | Étape 15 : arrière-plan demandé | Réglage keep_running, éteint au départ ; menu Quitter | Programme réel sous Windows, smoke.mjs | VÉRIFIÉ : fenêtre fermée, programme gardé, fenêtre rouverte |
+| INS-04 | REQUIS SI APPLICABLE | oui | Étape 15 : nouvelles options | Formats et ouverture de la page de Windows | Installations d’essai, captures de l’assistant | VÉRIFIÉ : formats cochés et décochés ; case de fin « par défaut » NON VÉRIFIÉ |
+| DOC-03 | REQUIS SI APPLICABLE | oui | Étape 15 : CLUF demandé | legal/CLUF.*.txt, acceptation explicite, copie installée et relisible dans Paramètres | Captures de l’assistant, smoke.mjs | VÉRIFIÉ : affichage et acceptation ; validation professionnelle : à faire |
+| DOC-06 | REQUIS | oui | Étape 15 : texte juridique | En-tête « Modèle généré, non validé par un professionnel du droit » et points à valider | Relecture | NON VÉRIFIÉ : validation professionnelle à faire |
 | LOC-01 | DÉFAUT | oui | Demandé par la règle | ui/i18n/fr.js et en.js | smoke.mjs (bascule en anglais) | VÉRIFIÉ : smoke.mjs |
 | REL-08 | REQUIS SI APPLICABLE | oui | Base versionnée | rusqlite_migration | cargo test | VÉRIFIÉ : cargo test |
 | DSK-01 | REQUIS | oui | Données hors installation | app_local_data_dir | Essai Windows | NON VÉRIFIÉ : essai Windows |

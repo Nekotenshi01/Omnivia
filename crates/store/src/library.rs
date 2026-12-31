@@ -225,6 +225,27 @@ impl Store {
         })
     }
 
+    /// Fichiers tirés au hasard pour l’accueil : identifiant et moment de
+    /// modification. Une seule piste par album, pour varier les pochettes.
+    pub fn mosaic(&self, media: Media, limit: i64) -> Result<Vec<(i64, i64)>> {
+        let mut statement = self.0.prepare(&format!(
+            "SELECT id, modified FROM (
+                 SELECT MIN(f.id) AS id, f.modified_at / 1000000000 AS modified
+                 FROM {FILES_WITH_ROOT} LEFT JOIN contents c ON c.id = f.content_id
+                 WHERE {VISIBLE} AND f.media = ?1 AND f.state = 'present'
+                 GROUP BY COALESCE(CASE WHEN f.media = 'audio' THEN
+                     (SELECT -a.rowid FROM artworks a WHERE a.hash = c.hash) END,
+                     CASE WHEN f.media = 'audio' THEN
+                         f.folder_id || ' ' || json_extract(c.metadata, '$.album') END,
+                     'c' || f.content_id, 'f' || f.id))
+             ORDER BY RANDOM() LIMIT ?2"
+        ))?;
+        let rows = statement.query_map(params![media.as_str(), limit], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn file(&self, id: i64) -> Result<FileRecord> {
         self.0
             .query_row(

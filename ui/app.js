@@ -1,6 +1,7 @@
 // Point d’entrée : navigation, chargement de l’état et enregistrement des réglages.
 import { el, icon } from './components/dom.js';
-import { banner, errorBanner, loading } from './components/states.js';
+import { banner, loading } from './components/states.js';
+import { faultBanner, faultPage } from './components/faults.js';
 import { setLanguage, t } from './i18n.js';
 import home from './views/home.js';
 import { images, videos } from './views/library.js';
@@ -23,7 +24,7 @@ import printing from './views/print.js';
 import { isDialogOpen } from './components/dialog.js';
 import slideshow from './views/slideshow.js';
 import { currentFolder, showFolder } from './views/albums.js';
-import { buildSettings, fillSettings } from './views/settings.js';
+import { buildSettings, fillSettings, showIntegration } from './views/settings.js';
 
 const settingsView = { id: 'settings', icon: 'sliders' };
 const VIEWS = [home, images, videos, music, albums, duplicates, favorites, recent, search, settingsView];
@@ -369,7 +370,7 @@ function showQueue() {
 
 let onConfirm = null;
 
-const showError = (code, retry) => $('banner').replaceChildren(errorBanner(t(`error.${code}`), retry));
+const showError = (code, retry) => $('banner').replaceChildren(faultBanner(code, retry));
 
 const actions = {
   /** Exécute une commande qui renvoie le nouvel état. Retourne vrai en cas de succès. */
@@ -429,6 +430,21 @@ const actions = {
       return undefined;
     }
   },
+  /** Lecture sans conséquence : un échec ne se montre pas. */
+  read: (command, args) => invoke(command, args).catch(() => null),
+  fail: (code) => showError(String(code)),
+  /** Contenu d’un écran, lu dans `host`. En cas d’échec, sa page d’erreur prend la place ; un
+      contenu déjà affiché reste, avec un bandeau. */
+  async load(host, command, args, retry) {
+    try {
+      return (await invoke(command, args)) ?? null;
+    } catch (code) {
+      const filled = host.childElementCount && !host.querySelector('[aria-busy], .fault');
+      if (filled) showError(String(code), retry);
+      else host.replaceChildren(faultPage(String(code), { retry }));
+      return undefined;
+    }
+  },
   warn(text) {
     $('banner').replaceChildren(banner('warning', text));
   },
@@ -466,7 +482,10 @@ function applyLanguage(language) {
   window.DS.refresh();
 }
 
-function bindSettings({ motion, dateFromName, analysisNotice }) {
+function bindSettings({ motion, dateFromName, analysisNotice, startup, startMinimized, keepRunning }) {
+  startup.addEventListener('ds:switch', async ({ detail }) => { await actions.call('set_startup', { on: detail.on }); showIntegration(actions); });
+  startMinimized.addEventListener('ds:switch', ({ detail }) => saveSettings({ startMinimized: detail.on }));
+  keepRunning.addEventListener('ds:switch', ({ detail }) => saveSettings({ keepRunning: detail.on }));
   analysisNotice.addEventListener('ds:switch', ({ detail }) => saveSettings({ analysisNotice: detail.on }));
   // Le design system applique le choix et l’annonce ; l’application l’enregistre.
   let later = null;
@@ -532,19 +551,17 @@ async function refreshIndex() {
 
 // --- Récupération --------------------------------------------------------------
 
-function offerFreshDatabase() {
-  $('banner').append(el('div', { class: 'actions' }, el('button', {
-    type: 'button',
-    class: 'btn',
-    id: 'fresh-database',
-    onclick: () => actions.confirm({
-      title: t('recovery.title'),
-      text: t('recovery.text'),
-      ok: t('recovery.confirm'),
-      run: () => invoke('set_database_aside').catch((code) => showError(String(code))),
-    }),
-  }, t('recovery.action'))));
-}
+const freshDatabase = () => el('button', {
+  type: 'button',
+  class: 'btn',
+  id: 'fresh-database',
+  onclick: () => actions.confirm({
+    title: t('recovery.title'),
+    text: t('recovery.text'),
+    ok: t('recovery.confirm'),
+    run: () => invoke('set_database_aside').catch((code) => showError(String(code))),
+  }),
+}, t('recovery.action'));
 
 // --- Fichiers confiés par Windows (« Ouvrir avec », double clic) ---------------
 
@@ -581,12 +598,21 @@ async function load() {
     document.body.dataset.ready = 'true';
   } catch (code) {
     state = null;
-    $('view').replaceChildren();
-    showError(String(code), load);
-    if (String(code) === 'corrupted') offerFreshDatabase();
     render();
+    $('settings').hidden = true;
+    $('view').hidden = false;
+    $('view').replaceChildren(faultPage(String(code), { retry: load, actions: [String(code) === 'corrupted' && freshDatabase()] }));
   }
 }
+
+// Une erreur que rien n’a prévue se voit, au lieu d’un écran qui ne répond plus. Les annulations
+// du navigateur (vidéo quittée pendant son ouverture) n’en sont pas.
+const surprise = (problem) => {
+  if (!problem || problem.name === 'AbortError' || String(problem.message ?? problem).startsWith('ResizeObserver')) return;
+  showError(String(problem.message ?? problem));
+};
+addEventListener('error', (event) => { if (event.error) surprise(event.error); });
+addEventListener('unhandledrejection', (event) => surprise(event.reason));
 
 document.addEventListener('DOMContentLoaded', () => {
   bindSettings(controls);

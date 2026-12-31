@@ -10,6 +10,7 @@ mod outbox;
 mod player;
 #[cfg(debug_assertions)]
 mod selftest;
+mod startup;
 mod thumbs;
 mod tools;
 
@@ -130,6 +131,7 @@ fn run() -> tauri::Result<()> {
             app.manage(outbox::Printing::default());
             let handle = player::start(app.handle());
             app.manage(handle);
+            startup::open_window(app)?;
             #[cfg(debug_assertions)]
             selftest::start(app.handle());
             Ok(())
@@ -150,6 +152,11 @@ fn run() -> tauri::Result<()> {
             commands::get_album,
             commands::get_problems,
             organize::get_library,
+            organize::get_mosaic,
+            thumbs::save_frame,
+            startup::get_integration,
+            startup::set_startup,
+            startup::get_license,
             organize::search,
             organize::get_favorites,
             organize::get_favorite,
@@ -216,8 +223,9 @@ fn run() -> tauri::Result<()> {
         ])
         .build(tauri::generate_context!())?
         .run(|app, event| {
-            // Fenêtre fermée : rester dans la zone de notification tant que de la
-            // musique est chargée. « Quitter » fournit un code et passe.
+            // Fenêtre fermée : rester dans la zone de notification si l’utilisateur l’a
+            // choisi, ou tant que de la musique est chargée. « Quitter » fournit un
+            // code et passe.
             if let RunEvent::ExitRequested {
                 api, code: None, ..
             } = event
@@ -225,7 +233,7 @@ fn run() -> tauri::Result<()> {
                 let playing = app
                     .try_state::<player::Handle>()
                     .is_some_and(|p| p.snapshot().state != omnivia_player::State::Stopped);
-                if playing {
+                if playing || startup::settings(app).keep_running {
                     api.prevent_exit();
                 }
             }
@@ -237,6 +245,15 @@ fn main() {
     if let Err(error) = run() {
         log::write(&format!("arrêt sur erreur : {error}"));
         eprintln!("Omnivia n’a pas pu démarrer : {error}");
+        #[cfg(windows)]
+        omnivia_platform::alert(
+            "Omnivia",
+            &format!(
+                "Omnivia n’a pas pu démarrer. Vos fichiers ne sont pas concernés.\n\n\
+                 Redémarrez l’ordinateur, puis réinstallez Omnivia si le problème continue.\n\n\
+                 Détail : {error}"
+            ),
+        );
         std::process::exit(1);
     }
 }
