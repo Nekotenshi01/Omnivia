@@ -78,6 +78,10 @@ jobs:
       - name: Construction
         run: cargo build --locked -p omnivia && cargo install tauri-driver --locked
       - name: Essai
+        env:
+          # Sans carte graphique, le rendu accéléré du moteur web peut ne jamais répondre.
+          WEBKIT_DISABLE_COMPOSITING_MODE: "1"
+          WEBKIT_DISABLE_DMABUF_RENDERER: "1"
         run: |
           # Ubuntu 24.04 bloque sinon le bac à sable du moteur web (machine jetable).
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
