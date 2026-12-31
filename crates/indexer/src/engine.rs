@@ -6,12 +6,13 @@ use std::fs::{self, File};
 use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use omnivia_core::matcher::Matcher;
 use omnivia_core::media::Media;
 use omnivia_store::{Found, Pending, Result, Store};
 
+use crate::cleanup;
 use crate::fsinfo;
 use crate::meta;
 
@@ -239,6 +240,9 @@ impl Engine {
             let path = entry.path();
             // Copies de travail d’Omnivia pendant une écriture.
             if label.starts_with(".omnivia-") {
+                if cleanup::abandoned(&label, &info, SystemTime::now()) {
+                    let _ = fs::remove_file(&path);
+                }
                 continue;
             }
             if info.file_type().is_symlink()

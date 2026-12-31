@@ -10,6 +10,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
 use omnivia_core::media::Media;
+use omnivia_indexer::cleanup;
 use omnivia_store::{FileRecord, Store};
 use tauri::http::{Request, Response, StatusCode};
 use tauri::UriSchemeResponder;
@@ -54,7 +55,10 @@ pub struct Servers {
 impl Servers {
     pub fn start(database: Option<PathBuf>) -> Self {
         if let Some(database) = database.clone() {
-            std::thread::spawn(move || purge(&database));
+            std::thread::spawn(move || {
+                purge(&database);
+                tidy(&database);
+            });
         }
         Self {
             thumbnails: Server::start(database.clone(), Kind::Thumbnail, thumbnail_workers()),
@@ -102,6 +106,31 @@ fn purge(database: &Path) {
         {
             let _ = fs::remove_file(entry.path());
         }
+    }
+}
+
+/// Borne le cache des vignettes et les sauvegardes. Ces dernières vont à la
+/// Corbeille : ce sont des originaux.
+fn tidy(database: &Path) {
+    let Some(data) = database.parent() else {
+        return;
+    };
+    let freed = cleanup::limit_cache(&data.join("miniatures"), cleanup::CACHE_MAX);
+    let old = cleanup::old_backups(
+        &data.join("sauvegardes"),
+        std::time::SystemTime::now(),
+        cleanup::BACKUP_KEEP,
+        cleanup::BACKUPS_MAX,
+    );
+    let sent = old
+        .iter()
+        .take_while(|path| crate::organize::trash(path).is_ok())
+        .count();
+    if freed > 0 || !old.is_empty() {
+        crate::log::write(&format!(
+            "ménage : {freed} octets de vignettes, {sent} sauvegardes sur {} à la Corbeille",
+            old.len()
+        ));
     }
 }
 
@@ -169,6 +198,7 @@ fn cached(
             .join(format!("{}-{suffix}.jpg", hex(hash)))
     });
     if let Some(bytes) = file.as_ref().and_then(|file| fs::read(file).ok()) {
+        file.iter().for_each(|file| cleanup::touch(file));
         return Some(bytes);
     }
     let bytes = make()?;
